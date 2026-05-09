@@ -374,6 +374,12 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
           <div><label>Address</label><textarea id="s-a" rows="2" style="resize:none"></textarea></div>
           <div class="g2"><div><label>Low Stock Alert (units)</label><input type="number" id="s-lt" value="5"></div><div><label>Bill Accent Color</label><input type="color" id="s-col" value="#00d4aa" style="height:38px;cursor:pointer"></div></div>
         </div>
+        <hr class="dv">
+        <div class="brand" style="font-size:13px;font-weight:700;margin-bottom:10px">🏦 Bank Details (for PDF bill)</div>
+        <div style="display:grid;gap:10px">
+          <div class="g2"><div><label>Bank Name</label><input id="s-bn" placeholder="State Bank of India"></div><div><label>Account Number</label><input id="s-ba" placeholder="XXXX XXXX XXXX"></div></div>
+          <div class="g2"><div><label>IFSC Code</label><input id="s-bi" placeholder="SBIN0001234"></div><div><label>UPI ID</label><input id="s-bu" placeholder="shopname@upi"></div></div>
+        </div>
         <button class="btn ba" style="margin-top:13px;width:100%" onclick="saveSet()">💾 Save Settings</button>
       </div>
       <div class="card">
@@ -1030,75 +1036,310 @@ function buildBillPreview(bill){
 function dlPDF(){const bill=viewBillId?bills.find(b=>b.id===viewBillId):null;if(!bill){toast('Save bill first','w');return;}genPDF(bill);}
 function dlPDFById(id){const bill=bills.find(b=>b.id===id);if(bill)genPDF(bill);}
 
-function genPDF(bill){
+// ── Core PDF builder — returns jsPDF doc object ─────────────────────────
+function buildPDFDoc(bill){
   const{jsPDF}=window.jspdf;
   const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
-  const s=settings,col=s.billColor||'#00d4aa';
-  const CR=parseInt(col.slice(1,3),16),CG=parseInt(col.slice(3,5),16),CB=parseInt(col.slice(5,7),16);
-  const W=210,mg=15,DARK=[15,23,42],GREY=[100,116,139],LIGHT=[248,250,252],WHITE=[255,255,255];
-  const gR=bill.gstR||0,baseTotal=gR>0?bill.sub/(1+gR/100):bill.sub,gstTotal=bill.sub-baseTotal;
+  const s=settings, col=s.billColor||'#00d4aa';
+  const CR=parseInt(col.slice(1,3),16), CG=parseInt(col.slice(3,5),16), CB=parseInt(col.slice(5,7),16);
+  const W=210, mg=15;
+  const DARK=[15,23,42], GREY=[100,116,139], LIGHT=[248,250,252], WHITE=[255,255,255];
+  const MID=[230,235,242];
+  const gR=bill.gstR||0;
+  const baseTotal=gR>0 ? bill.sub/(1+gR/100) : bill.sub;
+  const gstTotal=bill.sub-baseTotal;
 
-  // Header
-  doc.setFillColor(CR,CG,CB);doc.rect(0,0,W,45,'F');
-  doc.setTextColor(...WHITE);doc.setFont('helvetica','bold');doc.setFontSize(21);
-  doc.text(s.shopName||'My Electronics Shop',W/2,15,{align:'center'});
-  doc.setFont('helvetica','normal');doc.setFontSize(8.5);
-  const sub=[s.ownerName,s.shopPhone?'📞 '+s.shopPhone:null,s.shopAddress].filter(Boolean).join('   ·   ');
-  if(sub)doc.text(sub,W/2,23,{align:'center'});
-  if(s.shopGST){doc.setFillColor(0,0,0);const gw=doc.getTextWidth('GSTIN: '+s.shopGST)+8;doc.roundedRect(W/2-gw/2,27,gw,6,1.5,1.5,'F');doc.setTextColor(...WHITE);doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.text('GSTIN: '+s.shopGST,W/2,31,{align:'center'});}
-  doc.setFillColor(...WHITE);doc.roundedRect(mg,35,32,8,2,2,'F');doc.setTextColor(CR,CG,CB);doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.text('TAX INVOICE',mg+16,40.2,{align:'center'});
+  // ── HEADER ──────────────────────────────────────────────────────────────
+  doc.setFillColor(CR,CG,CB);
+  doc.rect(0,0,W,48,'F');
 
-  let y=52;
-  // Meta row
-  doc.setFillColor(...LIGHT);doc.roundedRect(mg,y,W-mg*2,22,3,3,'F');doc.setDrawColor(CR,CG,CB);doc.setLineWidth(0.3);doc.roundedRect(mg,y,W-mg*2,22,3,3,'S');
-  doc.setTextColor(...GREY);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text('INVOICE NO.',mg+4,y+7);
-  doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(CR,CG,CB);doc.text('#'+String(bill.billNo),mg+4,y+16);
-  const pm=bill.payType?.toUpperCase()||'CASH';const pmFills={CASH:[22,163,74],UPI:[29,78,216],UDHAR:[220,38,38]};
-  doc.setFillColor(...(pmFills[pm]||[CR,CG,CB]));doc.roundedRect(W/2-14,y+6,28,10,3,3,'F');doc.setTextColor(...WHITE);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(pm,W/2,y+12.5,{align:'center'});
+  // Shop name
+  doc.setTextColor(...WHITE);
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(22);
+  doc.text(s.shopName||'My Electronics Shop', W/2, 16, {align:'center'});
+
+  // Tagline
+  doc.setFont('helvetica','italic');
+  doc.setFontSize(8);
+  doc.setTextColor(255,255,255);
+  doc.text('"Quality Electronics at Best Prices"', W/2, 22, {align:'center'});
+
+  // Sub-line: owner · phone · address
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...WHITE);
+  const subLine=[s.ownerName, s.shopPhone?'Ph: '+s.shopPhone:null, s.shopAddress].filter(Boolean).join('   |   ');
+  if(subLine) doc.text(subLine, W/2, 29, {align:'center'});
+
+  // GSTIN pill
+  if(s.shopGST){
+    const gw=doc.getTextWidth('GSTIN: '+s.shopGST)+10;
+    doc.setFillColor(0,0,0);
+    doc.roundedRect(W/2-gw/2, 32, gw, 6.5, 1.5,1.5,'F');
+    doc.setTextColor(...WHITE);
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(7.5);
+    doc.text('GSTIN: '+s.shopGST, W/2, 36.5, {align:'center'});
+  }
+
+  // TAX INVOICE badge
+  doc.setFillColor(...WHITE);
+  doc.roundedRect(mg, 38, 34, 8, 2,2,'F');
+  doc.setTextColor(CR,CG,CB);
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(7.5);
+  doc.text('TAX INVOICE', mg+17, 43.2, {align:'center'});
+
+  // ── META ROW ────────────────────────────────────────────────────────────
+  let y=55;
+  doc.setFillColor(...LIGHT);
+  doc.roundedRect(mg, y, W-mg*2, 22, 3,3,'F');
+  doc.setDrawColor(CR,CG,CB);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(mg, y, W-mg*2, 22, 3,3,'S');
+
+  // Invoice No
+  doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+  doc.text('INVOICE NO.', mg+4, y+7);
+  doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(CR,CG,CB);
+  doc.text('#'+String(bill.billNo), mg+4, y+17);
+
+  // Payment badge center
+  const pm=bill.payType?.toUpperCase()||'CASH';
+  const pmC={CASH:[22,163,74], UPI:[29,78,216], UDHAR:[220,38,38]};
+  doc.setFillColor(...(pmC[pm]||[CR,CG,CB]));
+  doc.roundedRect(W/2-15, y+5, 30, 11, 3,3,'F');
+  doc.setTextColor(...WHITE); doc.setFont('helvetica','bold'); doc.setFontSize(8.5);
+  doc.text(pm, W/2, y+12.5, {align:'center'});
+
+  // Date right
   const billDateStr=new Date(bill.date?.toDate?.()??bill.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
-  doc.setTextColor(...GREY);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text('DATE',W-mg-4,y+7,{align:'right'});doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...DARK);doc.text(billDateStr,W-mg-4,y+15,{align:'right'});
+  doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+  doc.text('DATE', W-mg-4, y+7, {align:'right'});
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...DARK);
+  doc.text(billDateStr, W-mg-4, y+15, {align:'right'});
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY);
+  doc.text(new Date(bill.date?.toDate?.()??bill.date).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}), W-mg-4, y+20, {align:'right'});
   y+=28;
 
-  // Customer
-  doc.setFillColor(...LIGHT);doc.roundedRect(mg,y,W-mg*2,18,3,3,'F');doc.setDrawColor(220,230,240);doc.setLineWidth(0.3);doc.roundedRect(mg,y,W-mg*2,18,3,3,'S');
-  doc.setFillColor(CR,CG,CB);doc.roundedRect(mg,y,3,18,1.5,1.5,'F');
-  doc.setTextColor(...GREY);doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.text('BILL TO',mg+7,y+6.5);
-  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...DARK);doc.text(bill.customerName,mg+7,y+13.5);
-  if(bill.customerPhone){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);doc.text(bill.customerPhone,mg+7+doc.getTextWidth(bill.customerName)+4,y+13.5);}
+  // ── CUSTOMER BOX ────────────────────────────────────────────────────────
+  doc.setFillColor(...LIGHT);
+  doc.roundedRect(mg, y, W-mg*2, 18, 3,3,'F');
+  doc.setDrawColor(...MID); doc.setLineWidth(0.3);
+  doc.roundedRect(mg, y, W-mg*2, 18, 3,3,'S');
+  doc.setFillColor(CR,CG,CB);
+  doc.roundedRect(mg, y, 3, 18, 1.5,1.5,'F');
+  doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(6.5);
+  doc.text('BILL TO', mg+7, y+6.5);
+  doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...DARK);
+  doc.text(bill.customerName||'Walk-in', mg+7, y+13.5);
+  if(bill.customerPhone){
+    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...GREY);
+    doc.text('Ph: '+bill.customerPhone, mg+7+doc.getTextWidth(bill.customerName)+5, y+13.5);
+  }
   y+=24;
 
-  // Table
+  // ── ITEMS TABLE ──────────────────────────────────────────────────────────
   const rows=bill.items?.map((it,i)=>{
-    const base=gR>0?it.price/(1+gR/100):it.price;const gAmt=(it.price-base)*it.qty;
-    return[String(i+1),it.name,String(it.qty),'₹'+f(base.toFixed(2)),`${gR/2}%`,`${gR/2}%`,'₹'+f(gAmt.toFixed(2)),'₹'+f(it.total.toFixed(2))];
+    const base=gR>0 ? it.price/(1+gR/100) : it.price;
+    const gAmt=(it.price-base)*it.qty;
+    return[
+      String(i+1),
+      it.name,
+      String(it.qty),
+      'Rs.'+f(Math.round(base)),
+      gR/2+'%',
+      gR/2+'%',
+      'Rs.'+f(Math.round(gAmt)),
+      'Rs.'+f(Math.round(it.total))
+    ];
   })||[];
-  doc.autoTable({startY:y,head:[['#','Item Description','Qty','Unit Price','CGST%','SGST%','Tax Amt','Total']],body:rows,margin:{left:mg,right:mg},styles:{fontSize:7.8,cellPadding:{top:4,bottom:4,left:3,right:3},textColor:DARK,lineColor:[230,235,242],lineWidth:0.25},headStyles:{fillColor:[CR,CG,CB],textColor:WHITE,fontStyle:'bold',fontSize:7.5,cellPadding:{top:5,bottom:5,left:3,right:3}},alternateRowStyles:{fillColor:[249,251,253]},columnStyles:{0:{cellWidth:8,halign:'center'},2:{cellWidth:11,halign:'center'},3:{cellWidth:25,halign:'right'},4:{cellWidth:14,halign:'center'},5:{cellWidth:14,halign:'center'},6:{cellWidth:22,halign:'right'},7:{cellWidth:24,halign:'right',fontStyle:'bold'}}});
+
+  doc.autoTable({
+    startY:y,
+    head:[['#','Item Description','Qty','Unit Price','CGST%','SGST%','Tax Amt','Total']],
+    body:rows,
+    margin:{left:mg, right:mg},
+    styles:{fontSize:8, cellPadding:{top:4,bottom:4,left:3,right:3}, textColor:DARK, lineColor:MID, lineWidth:0.25},
+    headStyles:{fillColor:[CR,CG,CB], textColor:WHITE, fontStyle:'bold', fontSize:7.8, cellPadding:{top:5,bottom:5,left:3,right:3}},
+    alternateRowStyles:{fillColor:[249,251,253]},
+    columnStyles:{
+      0:{cellWidth:8, halign:'center'},
+      2:{cellWidth:12, halign:'center'},
+      3:{cellWidth:26, halign:'right'},
+      4:{cellWidth:13, halign:'center'},
+      5:{cellWidth:13, halign:'center'},
+      6:{cellWidth:22, halign:'right'},
+      7:{cellWidth:26, halign:'right', fontStyle:'bold', textColor:[CR,CG,CB]}
+    }
+  });
   y=doc.lastAutoTable.finalY+8;
 
-  // Totals
-  const BW=82,BX=W-mg-BW;
-  doc.setFillColor(240,245,252);doc.roundedRect(BX,y,BW,bill.dAmt>0?50:44,4,4,'F');doc.setDrawColor(CR,CG,CB);doc.setLineWidth(0.4);doc.roundedRect(BX,y,BW,bill.dAmt>0?50:44,4,4,'S');
-  let ty=y+9;
-  const trow=(lbl,val,bold=false,tc2=null)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(bold?9:8.2);doc.setTextColor(...(tc2||(bold?DARK:GREY)));doc.text(lbl,BX+5,ty);doc.text(val,BX+BW-5,ty,{align:'right'});ty+=7;};
-  trow('Base Amount','₹'+f(baseTotal.toFixed(2)));trow('CGST ('+gR/2+'%)','₹'+f((gstTotal/2).toFixed(2)));trow('SGST ('+gR/2+'%)','₹'+f((gstTotal/2).toFixed(2)));
-  if(bill.dAmt>0)trow('Discount','-₹'+f(bill.dAmt.toFixed(2)),false,[22,163,74]);
-  doc.setFillColor(CR,CG,CB);doc.roundedRect(BX,ty-2,BW,13,3,3,'F');doc.setTextColor(...WHITE);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text('GRAND TOTAL',BX+5,ty+6);doc.setFontSize(11.5);doc.text('₹'+f(bill.total),BX+BW-5,ty+6,{align:'right'});
+  // ── TOTALS BLOCK (right) ─────────────────────────────────────────────────
+  const BW=84, BX=W-mg-BW;
+  const boxH=bill.dAmt>0 ? 52 : 46;
+  doc.setFillColor(240,246,253);
+  doc.roundedRect(BX, y, BW, boxH, 4,4,'F');
+  doc.setDrawColor(CR,CG,CB); doc.setLineWidth(0.4);
+  doc.roundedRect(BX, y, BW, boxH, 4,4,'S');
+  let ty2=y+9;
+  const trow=(lbl,val,bold=false,tclr=null)=>{
+    doc.setFont('helvetica',bold?'bold':'normal');
+    doc.setFontSize(bold?9:8.2);
+    doc.setTextColor(...(tclr||(bold?DARK:GREY)));
+    doc.text(lbl, BX+5, ty2);
+    doc.text(val, BX+BW-5, ty2, {align:'right'});
+    ty2+=7;
+  };
+  trow('Base Amount', 'Rs.'+f(Math.round(baseTotal)));
+  trow('CGST ('+gR/2+'%)', 'Rs.'+f(Math.round(gstTotal/2)));
+  trow('SGST ('+gR/2+'%)', 'Rs.'+f(Math.round(gstTotal/2)));
+  if(bill.dAmt>0) trow('Discount', '-Rs.'+f(Math.round(bill.dAmt)), false, [22,163,74]);
+  // Grand total bar
+  doc.setFillColor(CR,CG,CB);
+  doc.roundedRect(BX, ty2-2, BW, 14, 3,3,'F');
+  doc.setTextColor(...WHITE); doc.setFont('helvetica','bold');
+  doc.setFontSize(8.5); doc.text('GRAND TOTAL', BX+5, ty2+7);
+  doc.setFontSize(12); doc.text('Rs.'+f(Math.round(bill.total)), BX+BW-5, ty2+7, {align:'right'});
 
-  // Amount in words
+  // ── AMOUNT IN WORDS (left) ───────────────────────────────────────────────
   const amtW=numWords(Math.round(bill.total));
-  doc.setTextColor(...GREY);doc.setFont('helvetica','italic');doc.setFontSize(7.2);doc.text('Amount in words:',mg,y+9);doc.setFont('helvetica','bold');doc.setFontSize(7.8);doc.setTextColor(...DARK);
-  doc.text(doc.splitTextToSize('Rupees '+amtW+' Only',BX-mg-6),mg,y+16);
-  if(bill.payType==='udhar'){const wy=ty+16;doc.setFillColor(254,226,226);doc.roundedRect(mg,wy,BX-mg-4,11,2,2,'F');doc.setTextColor(185,28,28);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text('⚠  AMOUNT DUE: ₹'+f(bill.total),mg+4,wy+7.5);}
+  doc.setTextColor(...GREY); doc.setFont('helvetica','italic'); doc.setFontSize(7);
+  doc.text('Amount in words:', mg, y+9);
+  doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...DARK);
+  const amtLines=doc.splitTextToSize('Rupees '+amtW+' Only', BX-mg-6);
+  doc.text(amtLines, mg, y+16);
 
-  // Footer
-  doc.setFillColor(CR,CG,CB);doc.rect(0,282,W,15,'F');doc.setTextColor(...WHITE);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('★  Thank you for your business! Please visit again  ★',W/2,289,{align:'center'});
-  doc.setFont('helvetica','normal');doc.setFontSize(7.5);const fl=[s.shopName,s.shopPhone?'📞 '+s.shopPhone:null,s.shopGST?'GST: '+s.shopGST:null].filter(Boolean).join('   |   ');if(fl)doc.text(fl,W/2,294,{align:'center'});
+  // Udhar warning box
+  if(bill.payType==='udhar'){
+    const wy=ty2+16;
+    doc.setFillColor(254,226,226);
+    doc.roundedRect(mg, wy, BX-mg-4, 11, 2,2,'F');
+    doc.setDrawColor(220,38,38); doc.setLineWidth(0.3);
+    doc.roundedRect(mg, wy, BX-mg-4, 11, 2,2,'S');
+    doc.setTextColor(185,28,28); doc.setFont('helvetica','bold'); doc.setFontSize(8.5);
+    doc.text('AMOUNT DUE: Rs.'+f(Math.round(bill.total)), mg+4, wy+7.5);
+  }
 
-  doc.save(`Invoice_${bill.billNo}_${bill.customerName?.replace(/\s+/g,'_')}.pdf`);toast('📥 PDF Downloaded!');
+  // ── BANK DETAILS + TERMS ─────────────────────────────────────────────────
+  const secY=ty2+28;
+  if(secY < 220){
+    // Divider line
+    doc.setDrawColor(...MID); doc.setLineWidth(0.4);
+    doc.line(mg, secY, W-mg, secY);
+
+    const midX=W/2+2;
+
+    // LEFT — Terms & Conditions
+    doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...DARK);
+    doc.text('Terms & Conditions:', mg, secY+8);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(...GREY);
+    const terms=[
+      '1. Goods once sold will not be taken back or exchanged.',
+      '2. Warranty as per manufacturer terms only.',
+      '3. No cash refund — exchange within 7 days with receipt.',
+      '4. Payment due within 7 days for credit purchases.',
+      '5. All disputes subject to local jurisdiction only.',
+    ];
+    terms.forEach((t,i)=>doc.text(t, mg, secY+15+(i*5.2)));
+
+    // Vertical divider
+    doc.setDrawColor(...MID); doc.setLineWidth(0.3);
+    doc.line(midX, secY+3, midX, secY+42);
+
+    // RIGHT — Bank Details
+    doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...DARK);
+    doc.text('Bank / Payment Details:', midX+4, secY+8);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.2); doc.setTextColor(...GREY);
+    const bank=[
+      'Bank Name : '+( s.bankName||'State Bank of India'),
+      'Account No: '+(s.bankAcc||'XXXX XXXX XXXX'),
+      'IFSC Code  : '+(s.bankIFSC||'SBIN0001234'),
+      'UPI ID       : '+(s.bankUPI||'yourname@upi'),
+    ];
+    bank.forEach((b,i)=>doc.text(b, midX+4, secY+16+(i*6)));
+
+    // ── SIGNATURE BOXES ────────────────────────────────────────────────────
+    const sigY=secY+48;
+    if(sigY < 255){
+      doc.setDrawColor(...MID); doc.setLineWidth(0.3);
+      doc.line(mg, sigY, mg+55, sigY);
+      doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+      doc.text("Customer's Signature", mg+27, sigY+5, {align:'center'});
+
+      doc.line(W-mg-55, sigY, W-mg, sigY);
+      doc.text('Authorised Signatory', W-mg-27, sigY+5, {align:'center'});
+      doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.setTextColor(...DARK);
+      doc.text(s.shopName||'', W-mg-27, sigY+10, {align:'center'});
+    }
+  }
+
+  // ── FOOTER BAND ──────────────────────────────────────────────────────────
+  doc.setFillColor(CR,CG,CB);
+  doc.rect(0, 279, W, 18, 'F');
+  doc.setTextColor(...WHITE); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+  doc.text('Thank you for shopping with us! Please visit again  ★', W/2, 287, {align:'center'});
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.5);
+  const ftLine=[s.shopName, s.shopPhone?'Ph: '+s.shopPhone:null, s.shopGST?'GST: '+s.shopGST:null].filter(Boolean).join('   |   ');
+  if(ftLine) doc.text(ftLine, W/2, 293, {align:'center'});
+
+  return doc;
+}
+
+// ── Download PDF ─────────────────────────────────────────────────────────
+function genPDF(bill){
+  const doc=buildPDFDoc(bill);
+  doc.save(`Invoice_${bill.billNo}_${(bill.customerName||'Customer').replace(/\s+/g,'_')}.pdf`);
+  toast('📥 PDF Downloaded!');
 }
 
 function numWords(n){if(n===0)return'Zero';const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];const b=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];const iW=n=>{if(n<20)return a[n];if(n<100)return b[Math.floor(n/10)]+(n%10?' '+a[n%10]:'');if(n<1000)return a[Math.floor(n/100)]+' Hundred'+(n%100?' '+iW(n%100):'');if(n<100000)return iW(Math.floor(n/1000))+' Thousand'+(n%1000?' '+iW(n%1000):'');if(n<10000000)return iW(Math.floor(n/100000))+' Lakh'+(n%100000?' '+iW(n%100000):'');return iW(Math.floor(n/10000000))+' Crore'+(n%10000000?' '+iW(n%10000000):'');};return iW(n);}
-function waBill(){const bill=viewBillId?bills.find(b=>b.id===viewBillId):null;if(!bill)return;const msg=`*${settings.shopName||'Our Shop'}* 🏪\n*TAX INVOICE* | #${bill.billNo}\nDate: ${new Date(bill.date?.toDate?.()??bill.date).toLocaleDateString('en-IN')}\nCustomer: ${bill.customerName}\n\n`+bill.items?.map(i=>`• ${i.name} × ${i.qty} = ₹${f(i.total)}`).join('\n')+`\n\n*Total: ₹${f(bill.total)}* (${bill.payType?.toUpperCase()})\n`+(bill.payType==='udhar'?`⚠️ Due: ₹${f(bill.total)}\n`:'')+`\nThank you! 🙏 ${settings.shopPhone||''}`;const ph=bill.customerPhone?'91'+bill.customerPhone.replace(/\D/g,''):'';window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank');}
+
+// ── WhatsApp — PDF share via Web Share API (mobile) or download+open ─────
+async function waBill(){
+  const bill=viewBillId ? bills.find(b=>b.id===viewBillId) : null;
+  if(!bill) return;
+
+  const doc=buildPDFDoc(bill);
+  const fileName=`Invoice_${bill.billNo}_${(bill.customerName||'Customer').replace(/\s+/g,'_')}.pdf`;
+  const pdfBlob=doc.output('blob');
+  const ph=bill.customerPhone ? '91'+bill.customerPhone.replace(/\D/g,'') : '';
+
+  // Try Web Share API (works on Android Chrome/mobile)
+  if(navigator.canShare && navigator.canShare({files:[new File([pdfBlob],'test.pdf',{type:'application/pdf'})]})){
+    const file=new File([pdfBlob], fileName, {type:'application/pdf'});
+    try{
+      await navigator.share({
+        title:`Invoice #${bill.billNo} — ${settings.shopName||''}`,
+        text:`Bill from ${settings.shopName||'our shop'}. Total: Rs.${f(Math.round(bill.total))}`,
+        files:[file]
+      });
+      toast('PDF shared via WhatsApp! ✅');
+      return;
+    } catch(e){
+      // User cancelled or error — fall through to download method
+    }
+  }
+
+  // Fallback: download PDF + open WhatsApp with text
+  // Step 1: download the PDF automatically
+  const url=URL.createObjectURL(pdfBlob);
+  const a=document.createElement('a');
+  a.href=url; a.download=fileName; a.click();
+  URL.revokeObjectURL(url);
+
+  // Step 2: wait 800ms then open WhatsApp (user attaches downloaded PDF)
+  setTimeout(()=>{
+    const msg=`*${settings.shopName||'Our Shop'}* 🏪\n*TAX INVOICE* — Bill #${bill.billNo}\nDate: ${new Date(bill.date?.toDate?.()??bill.date).toLocaleDateString('en-IN')}\nCustomer: ${bill.customerName}\n\n`+
+      bill.items?.map(i=>`• ${i.name}  ×${i.qty}  =  Rs.${f(Math.round(i.total))}`).join('\n')+
+      `\n${'─'.repeat(32)}\n*Grand Total: Rs.${f(Math.round(bill.total))}*  (${bill.payType?.toUpperCase()})` +
+      (bill.payType==='udhar' ? `\n⚠️ Balance Due: Rs.${f(Math.round(bill.total))}` : '') +
+      `\n\n📎 PDF bill has been downloaded — please attach it in WhatsApp.\n\nThank you! 🙏 ${settings.shopPhone||''}`;
+    window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank');
+    toast('PDF downloaded! Attach it in WhatsApp 📎','i');
+  }, 800);
+}
 
 // ═══════════════════════════════════════════
 // ALL BILLS
@@ -1229,10 +1470,27 @@ function loadSetUI(){
   if(document.getElementById('s-lt'))document.getElementById('s-lt').value=settings.lowStockThreshold||5;
   if(document.getElementById('s-col'))document.getElementById('s-col').value=settings.billColor||'#00d4aa';
   if(document.getElementById('s-wa'))document.getElementById('s-wa').value=settings.waTemplate||'';
+  if(document.getElementById('s-bn'))document.getElementById('s-bn').value=settings.bankName||'';
+  if(document.getElementById('s-ba'))document.getElementById('s-ba').value=settings.bankAcc||'';
+  if(document.getElementById('s-bi'))document.getElementById('s-bi').value=settings.bankIFSC||'';
+  if(document.getElementById('s-bu'))document.getElementById('s-bu').value=settings.bankUPI||'';
   if(document.getElementById('sb-name'))document.getElementById('sb-name').textContent=settings.shopName||'Electronics Pro';
 }
 async function saveSet(){
-  settings={...settings,shopName:document.getElementById('s-n').value.trim(),ownerName:document.getElementById('s-o').value.trim(),shopPhone:document.getElementById('s-ph').value.trim(),shopAddress:document.getElementById('s-a').value.trim(),shopGST:document.getElementById('s-g').value.trim(),lowStockThreshold:parseInt(document.getElementById('s-lt').value)||5,billColor:document.getElementById('s-col').value,waTemplate:document.getElementById('s-wa').value.trim()};
+  settings={...settings,
+    shopName:document.getElementById('s-n').value.trim(),
+    ownerName:document.getElementById('s-o').value.trim(),
+    shopPhone:document.getElementById('s-ph').value.trim(),
+    shopAddress:document.getElementById('s-a').value.trim(),
+    shopGST:document.getElementById('s-g').value.trim(),
+    lowStockThreshold:parseInt(document.getElementById('s-lt').value)||5,
+    billColor:document.getElementById('s-col').value,
+    waTemplate:document.getElementById('s-wa').value.trim(),
+    bankName:document.getElementById('s-bn').value.trim(),
+    bankAcc:document.getElementById('s-ba').value.trim(),
+    bankIFSC:document.getElementById('s-bi').value.trim(),
+    bankUPI:document.getElementById('s-bu').value.trim(),
+  };
   await fsSet('settings','shop',settings);
   document.getElementById('sb-name').textContent=settings.shopName;
   toast('Settings saved! ✅');
