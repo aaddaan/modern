@@ -108,6 +108,25 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
 .live-banner{display:flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.2);border-radius:10px;font-size:12px;font-weight:600;color:var(--ok);}
 
 @media(max-width:760px){.g4{grid-template-columns:1fr 1fr;}.g3{grid-template-columns:1fr 1fr;}.g2{grid-template-columns:1fr;}.sb{transform:translateX(-238px);}.sb.mob{transform:translateX(0);}.main{margin-left:0;padding:12px;}}
+
+/* Item Grid Cards */
+.icard{background:var(--card2);border:1px solid var(--bdr);border-radius:10px;padding:10px 8px;cursor:pointer;transition:all .15s;text-align:center;position:relative;}
+.icard:hover{border-color:var(--accent);background:rgba(0,212,170,.07);transform:translateY(-1px);}
+.icard.sel{border-color:var(--accent);background:rgba(0,212,170,.14);box-shadow:0 0 10px rgba(0,212,170,.2);}
+.icard.out{opacity:.45;pointer-events:none;}
+.icard-name{font-size:11.5px;font-weight:600;color:var(--tx);margin-bottom:3px;line-height:1.3;}
+.icard-price{font-size:12px;font-weight:700;color:var(--accent);}
+.icard-stock{font-size:10px;color:var(--mu);margin-top:2px;}
+.icard-stock.low{color:var(--wrn);}
+.icard-stock.out{color:var(--err);}
+
+/* Category tabs */
+.ctab{padding:5px 12px;border-radius:100px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--bdr);background:var(--card2);color:var(--mu);transition:all .15s;white-space:nowrap;}
+.ctab:hover,.ctab.on{background:var(--accent);color:#000;border-color:var(--accent);}
+
+/* Quick add btns */
+.qbtn{padding:5px 11px;border-radius:8px;font-size:11.5px;font-weight:600;cursor:pointer;border:1px solid rgba(0,212,170,.3);background:rgba(0,212,170,.08);color:var(--accent);transition:all .15s;white-space:nowrap;}
+.qbtn:hover{background:var(--accent);color:#000;}
 </style>
 </head>
 <body>
@@ -220,14 +239,22 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
   <!-- ── BILLING ── -->
   <div id="pg-bill" class="pg">
     <div class="g2">
+      <!-- LEFT COLUMN -->
       <div>
+        <!-- Customer Card -->
         <div class="card" style="margin-bottom:12px">
-          <div class="brand" style="font-weight:700;margin-bottom:12px">Customer</div>
-          <div class="g2">
-            <div><label>Name</label><input id="b-name" placeholder="Walk-in" list="cdl"><datalist id="cdl"></datalist></div>
+          <div class="brand" style="font-weight:700;margin-bottom:12px">👤 Customer</div>
+          <div class="g2" style="margin-bottom:8px">
             <div><label>Phone</label><input type="tel" id="b-ph" placeholder="9876543210" oninput="autoFillCust()"></div>
+            <div><label>Name</label><input id="b-name" placeholder="Walk-in" list="cdl"><datalist id="cdl"></datalist></div>
           </div>
-          <div style="margin-top:10px"><label>Payment</label>
+          <div style="margin-bottom:8px"><label>Address (optional)</label><input id="b-addr" placeholder="Customer address for bill"></div>
+          <!-- Purchase History Panel -->
+          <div id="custHistPanel" style="display:none;padding:10px;background:var(--card2);border-radius:9px;margin-bottom:8px;border:1px solid var(--bdr)">
+            <div style="font-size:11px;color:var(--mu);font-weight:600;margin-bottom:6px">🕐 LAST PURCHASES</div>
+            <div id="custHistList"></div>
+          </div>
+          <div><label>Payment</label>
             <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
               <button class="btn ba bsm" id="pt-cash" onclick="setPay('cash')">💵 Cash</button>
               <button class="btn bg2 bsm" id="pt-upi" onclick="setPay('upi')">📱 UPI</button>
@@ -235,25 +262,58 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
             </div>
           </div>
         </div>
+
+        <!-- Items Card -->
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-            <div class="brand" style="font-weight:700">Items</div>
-            <button class="btn ba bsm" onclick="openScan('bill')">📷 Scan Barcode</button>
+            <div class="brand" style="font-weight:700">🛒 Add Items</div>
+            <button class="btn ba bsm" onclick="openScan('bill')">📷 Scan</button>
           </div>
-          <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;align-items:flex-end">
-            <div style="flex:2;min-width:140px"><label>Product</label><select id="b-item" onchange="fillPrice()"><option value="">-- Select --</option></select></div>
-            <div style="width:70px"><label>Qty</label><input type="number" id="b-qty" value="1" min="1"></div>
-            <div style="width:100px"><label>Price ₹</label><input type="number" id="b-price" placeholder="0"></div>
-            <button class="btn ba" onclick="addBItem()">+ Add</button>
+
+          <!-- ── QUICK ADD BUTTONS ── -->
+          <div id="quickAddWrap" style="margin-bottom:12px;display:none">
+            <div style="font-size:11px;color:var(--mu);font-weight:600;margin-bottom:6px">⚡ QUICK ADD (Top Selling)</div>
+            <div id="quickAddBtns" style="display:flex;flex-wrap:wrap;gap:5px"></div>
           </div>
+
+          <!-- ── CATEGORY TABS ── -->
+          <div id="catTabsWrap" style="margin-bottom:10px">
+            <div id="catTabs" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px"></div>
+          </div>
+
+          <!-- ── LIVE SEARCH ── -->
+          <div style="position:relative;margin-bottom:10px">
+            <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--mu);font-size:15px;z-index:1">🔍</span>
+            <input type="text" id="b-search" placeholder="Search item by name or barcode…" oninput="renderItemGrid()" style="padding-left:34px">
+          </div>
+
+          <!-- ── ITEM GRID ── -->
+          <div id="itemGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:7px;max-height:240px;overflow-y:auto;margin-bottom:12px;padding-right:3px"></div>
+
+          <!-- Selected qty row -->
+          <div id="selItemRow" style="display:none;padding:10px 12px;background:rgba(0,212,170,.1);border:1px solid rgba(0,212,170,.25);border-radius:9px;margin-bottom:10px">
+            <div style="font-size:11px;color:var(--mu);margin-bottom:4px">SELECTED</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span id="selItemName" style="font-weight:600;font-size:13px;flex:1"></span>
+              <input type="number" id="b-qty" value="1" min="1" style="width:65px;padding:6px;text-align:center">
+              <input type="number" id="b-price" placeholder="Price" style="width:85px;padding:6px">
+              <button class="btn ba bsm" onclick="addBItem()">+ Add</button>
+              <button class="btn bg2 bsm" onclick="clearSelItem()">✕</button>
+            </div>
+          </div>
+
           <div id="scanFlash" style="display:none;padding:10px 14px;background:rgba(0,212,170,.12);border:1px solid rgba(0,212,170,.3);border-radius:9px;margin-bottom:10px;font-size:13px;font-weight:500;color:var(--accent)"></div>
+
+          <!-- Bill items table -->
           <div style="overflow-x:auto">
             <table><thead><tr><th>ITEM</th><th>QTY</th><th>PRICE</th><th>GST</th><th>TOTAL</th><th></th></tr></thead>
-            <tbody id="bItemsBody"><tr><td colspan="6" style="text-align:center;color:var(--mu);padding:16px">No items</td></tr></tbody>
+            <tbody id="bItemsBody"><tr><td colspan="6" style="text-align:center;color:var(--mu);padding:16px">No items added</td></tr></tbody>
             </table>
           </div>
         </div>
       </div>
+
+      <!-- RIGHT COLUMN — Summary -->
       <div>
         <div class="card" style="margin-bottom:12px;border:1px solid rgba(0,212,170,.22);box-shadow:0 0 22px rgba(0,212,170,.07)">
           <div class="brand" style="font-weight:700;margin-bottom:14px">💰 Summary</div>
@@ -758,7 +818,7 @@ function handleBC(code){
     const ex=bItems.find(b=>b.itemId===item.id);
     if(ex){if(ex.qty+1>item.stock){toast('Max stock reached!','w');closeScan();return;}ex.qty++;ex.total=ex.qty*ex.price;}
     else bItems.push({itemId:item.id,name:item.name,qty:1,price:item.sellPrice,gstRate:item.gstPct||0,total:item.sellPrice});
-    renderBItems();calcBill();
+    renderBItems();calcBill();renderItemGrid();
     const fl=document.getElementById('scanFlash');
     fl.textContent=`✅ Added: ${item.name} — ₹${f(item.sellPrice)}`;fl.style.display='block';
     setTimeout(()=>fl.style.display='none',2500);
@@ -880,37 +940,187 @@ async function addStock(){
 // ═══════════════════════════════════════════
 // BILLING
 // ═══════════════════════════════════════════
-function initBill(){updateBDrop();updateCustDL();document.getElementById('b-no').textContent='#'+billNo;document.getElementById('b-dt2').textContent=new Date().toLocaleDateString('en-IN');renderBItems();calcBill();}
-function updateBDrop(){const sel=document.getElementById('b-item');if(!sel)return;sel.innerHTML='<option value="">-- Select Product --</option>'+items.filter(i=>i.stock>0).map(i=>`<option value="${i.id}" data-p="${i.sellPrice}">${i.name} [${i.stock}] — ₹${f(i.sellPrice)}</option>`).join('');}
+// ═══════════════════════════════════════════
+// BILLING — 6 FEATURES UPDATED
+// ═══════════════════════════════════════════
+let selItemId = null; // currently selected item in grid
+
+function initBill(){
+  updateCustDL();
+  document.getElementById('b-no').textContent='#'+billNo;
+  document.getElementById('b-dt2').textContent=new Date().toLocaleDateString('en-IN');
+  renderCatTabs();
+  renderItemGrid();
+  renderQuickAdd();
+  renderBItems();
+  calcBill();
+}
+
+// ── Category Tabs ──────────────────────────────────────────────────────
+let activeCat = 'All';
+function renderCatTabs(){
+  const cats=['All',...new Set(items.map(i=>i.category).filter(Boolean))];
+  const wrap=document.getElementById('catTabs');
+  if(!wrap)return;
+  wrap.innerHTML=cats.map(c=>`<div class="ctab${c===activeCat?' on':''}" onclick="setCat('${c}')">${c}</div>`).join('');
+}
+function setCat(cat){
+  activeCat=cat;
+  renderCatTabs();
+  renderItemGrid();
+}
+
+// ── Item Grid (Live Search + Category filter) ──────────────────────────
+function renderItemGrid(){
+  const q=(document.getElementById('b-search')?.value||'').toLowerCase().trim();
+  const grid=document.getElementById('itemGrid');
+  if(!grid)return;
+
+  let filtered=items.filter(i=>{
+    const matchCat=activeCat==='All'||i.category===activeCat;
+    const matchQ=!q||i.name.toLowerCase().includes(q)||(i.barcode||'').includes(q)||(i.brand||'').toLowerCase().includes(q);
+    return matchCat&&matchQ;
+  });
+
+  if(!filtered.length){
+    grid.innerHTML=`<div style="grid-column:1/-1;text-align:center;color:var(--mu);padding:20px;font-size:13px">No items found</div>`;
+    return;
+  }
+
+  grid.innerHTML=filtered.map(it=>{
+    const isOut=it.stock===0;
+    const isLow=it.stock>0&&it.stock<=3;
+    const isSel=selItemId===it.id;
+    return `<div class="icard${isSel?' sel':''}${isOut?' out':''}" onclick="selectItem('${it.id}')">
+      <div class="icard-name">${it.name}</div>
+      <div class="icard-price">₹${f(it.sellPrice)}</div>
+      <div class="icard-stock${isOut?' out':isLow?' low':''}">${isOut?'Out of stock':isLow?'Low: '+it.stock:it.stock+' in stock'}</div>
+      ${isSel?'<div style="position:absolute;top:4px;right:4px;color:var(--accent);font-size:13px">✓</div>':''}
+    </div>`;
+  }).join('');
+}
+
+// ── Select item from grid ──────────────────────────────────────────────
+function selectItem(id){
+  selItemId=id;
+  const it=items.find(i=>i.id===id);
+  if(!it)return;
+  document.getElementById('selItemName').textContent=it.name+' — ₹'+f(it.sellPrice);
+  document.getElementById('b-qty').value=1;
+  document.getElementById('b-price').value=it.sellPrice;
+  document.getElementById('selItemRow').style.display='block';
+  document.getElementById('b-qty').focus();
+  renderItemGrid();
+}
+function clearSelItem(){
+  selItemId=null;
+  document.getElementById('selItemRow').style.display='none';
+  renderItemGrid();
+}
+
+// ── Quick Add Buttons (top 8 selling items) ────────────────────────────
+function renderQuickAdd(){
+  const sold={};
+  bills.forEach(b=>b.items?.forEach(i=>{sold[i.itemId]=(sold[i.itemId]||0)+i.qty;}));
+  const topIds=Object.entries(sold).sort((a,b)=>b[1]-a[1]).slice(0,8).map(e=>e[0]);
+  const topItems=topIds.map(id=>items.find(i=>i.id===id)).filter(Boolean).filter(i=>i.stock>0);
+
+  const wrap=document.getElementById('quickAddWrap');
+  const btnWrap=document.getElementById('quickAddBtns');
+  if(!wrap||!btnWrap)return;
+
+  if(!topItems.length){wrap.style.display='none';return;}
+  wrap.style.display='block';
+  btnWrap.innerHTML=topItems.map(it=>`
+    <button class="qbtn" onclick="quickAdd('${it.id}')">
+      ⚡ ${it.name.length>18?it.name.slice(0,18)+'…':it.name} — ₹${f(it.sellPrice)}
+    </button>`).join('');
+}
+function quickAdd(id){
+  const it=items.find(i=>i.id===id);if(!it||it.stock<=0)return;
+  const ex=bItems.find(b=>b.itemId===id);
+  if(ex){if(ex.qty+1>it.stock){toast('Max stock!','w');return;}ex.qty++;ex.total=ex.qty*ex.price;}
+  else bItems.push({itemId:id,name:it.name,qty:1,price:it.sellPrice,gstRate:it.gstPct||0,total:it.sellPrice});
+  renderBItems();calcBill();
+  toast('Added: '+it.name);
+}
+
+// ── Customer autofill + Purchase History ──────────────────────────────
 function updateCustDL(){const dl=document.getElementById('cdl');if(dl)dl.innerHTML=custs.map(c=>`<option value="${c.name}">`).join('');}
-function autoFillCust(){const ph=document.getElementById('b-ph').value;const c=custs.find(x=>x.phone===ph);if(c&&!document.getElementById('b-name').value)document.getElementById('b-name').value=c.name;}
-function fillPrice(){const sel=document.getElementById('b-item'),o=sel.options[sel.selectedIndex];if(o&&o.value)document.getElementById('b-price').value=o.getAttribute('data-p');}
+
+function autoFillCust(){
+  const ph=document.getElementById('b-ph').value.trim();
+  const c=custs.find(x=>x.phone===ph);
+  if(!c){
+    document.getElementById('custHistPanel').style.display='none';
+    return;
+  }
+  // Autofill name & address
+  if(!document.getElementById('b-name').value) document.getElementById('b-name').value=c.name;
+  if(!document.getElementById('b-addr').value && c.address) document.getElementById('b-addr').value=c.address;
+
+  // Show purchase history
+  const custBills=bills.filter(b=>b.customerId===c.id||b.customerPhone===ph)
+    .sort((a,b)=>new Date(b.date?.toDate?.()??b.date)-new Date(a.date?.toDate?.()??a.date))
+    .slice(0,5);
+
+  if(custBills.length){
+    document.getElementById('custHistPanel').style.display='block';
+    document.getElementById('custHistList').innerHTML=custBills.map(b=>`
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--bdr)">
+        <div>
+          <span style="font-size:11.5px;font-weight:600;color:var(--accent)">#${b.billNo}</span>
+          <span style="font-size:11px;color:var(--mu);margin-left:6px">${b.items?.map(i=>i.name).join(', ').slice(0,40)||''}</span>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:12px;font-weight:600">₹${f(b.total)}</div>
+          <div style="font-size:10px;color:var(--mu)">${new Date(b.date?.toDate?.()??b.date).toLocaleDateString('en-IN')}</div>
+        </div>
+      </div>`).join('');
+  } else {
+    document.getElementById('custHistPanel').style.display='none';
+  }
+}
+
 function setPay(t){payMode=t;['cash','upi','udhar'].forEach(x=>{document.getElementById('pt-'+x).className='btn bsm '+(x===t?'ba':'bg2');});}
+
+// ── Add item from grid selection ──────────────────────────────────────
 function addBItem(){
-  const id=document.getElementById('b-item').value,qty=parseInt(document.getElementById('b-qty').value)||1,price=parseFloat(document.getElementById('b-price').value)||0;
-  if(!id){toast('Select a product','e');return;}
+  if(!selItemId){toast('Select a product from grid first','w');return;}
+  const id=selItemId;
+  const qty=parseInt(document.getElementById('b-qty').value)||1;
+  const price=parseFloat(document.getElementById('b-price').value)||0;
   const it=items.find(i=>i.id===id);if(!it)return;
   if(qty>it.stock){toast(`Only ${it.stock} units in stock!`,'e');return;}
   const ex=bItems.find(b=>b.itemId===id);
   if(ex){if(ex.qty+qty>it.stock){toast('Not enough stock!','e');return;}ex.qty+=qty;ex.total=ex.qty*ex.price;}
   else bItems.push({itemId:id,name:it.name,qty,price,gstRate:it.gstPct||0,total:qty*price});
   renderBItems();calcBill();
-  document.getElementById('b-item').value='';document.getElementById('b-qty').value=1;document.getElementById('b-price').value='';
+  clearSelItem();
+  toast(it.name+' added ✅');
 }
+
 function renderBItems(){
   const body=document.getElementById('bItemsBody');if(!body)return;
-  if(!bItems.length){body.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--mu);padding:16px">No items</td></tr>';return;}
+  if(!bItems.length){body.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--mu);padding:16px">No items added</td></tr>';return;}
   const gR=parseInt(document.getElementById('b-gst')?.value)||0;
   body.innerHTML=bItems.map((it,i)=>{
     const base=gR>0?it.price/(1+gR/100):it.price,gAmt=(it.price-base)*it.qty;
     return `<tr><td style="font-size:12.5px;font-weight:500">${it.name}</td>
-      <td><div style="display:flex;align-items:center;gap:3px"><button onclick="chQ(${i},-1)" style="width:20px;height:20px;background:var(--bdr);border:none;border-radius:4px;cursor:pointer;color:var(--tx)">-</button><span style="min-width:22px;text-align:center">${it.qty}</span><button onclick="chQ(${i},1)" style="width:20px;height:20px;background:var(--bdr);border:none;border-radius:4px;cursor:pointer;color:var(--tx)">+</button></div></td>
-      <td style="font-size:12px">₹${f(it.price)}</td><td style="font-size:11px;color:var(--mu)">₹${f(gAmt.toFixed(2))}</td>
-      <td style="font-weight:600;color:var(--accent)">₹${f(it.total)}</td><td><button class="btn bd bxs" onclick="rmBI(${i})">✕</button></td></tr>`;
+      <td><div style="display:flex;align-items:center;gap:3px">
+        <button onclick="chQ(${i},-1)" style="width:20px;height:20px;background:var(--bdr);border:none;border-radius:4px;cursor:pointer;color:var(--tx)">-</button>
+        <span style="min-width:22px;text-align:center">${it.qty}</span>
+        <button onclick="chQ(${i},1)" style="width:20px;height:20px;background:var(--bdr);border:none;border-radius:4px;cursor:pointer;color:var(--tx)">+</button>
+      </div></td>
+      <td style="font-size:12px">₹${f(it.price)}</td>
+      <td style="font-size:11px;color:var(--mu)">₹${f(gAmt.toFixed(2))}</td>
+      <td style="font-weight:600;color:var(--accent)">₹${f(it.total)}</td>
+      <td><button class="btn bd bxs" onclick="rmBI(${i})">✕</button></td></tr>`;
   }).join('');
 }
 function chQ(i,d){const it=bItems[i];const item=items.find(x=>x.id===it.itemId);const nq=it.qty+d;if(nq<1){rmBI(i);return;}if(item&&nq>item.stock){toast('Max stock!','w');return;}it.qty=nq;it.total=it.qty*it.price;renderBItems();calcBill();}
 function rmBI(i){bItems.splice(i,1);renderBItems();calcBill();}
+
 function calcBill(){
   const sub=bItems.reduce((s,i)=>s+i.total,0);
   const gR=parseInt(document.getElementById('b-gst')?.value)||0;
@@ -927,9 +1137,10 @@ async function saveBill(){
   if(!bItems.length){toast('Add items first','e');return;}
   const cName=(document.getElementById('b-name').value||'Walk-in').trim();
   const cPhone=document.getElementById('b-ph').value.trim();
+  const cAddr=document.getElementById('b-addr').value.trim();
   const{sub,gstT,dAmt,dv,dt,tot,gR}=calcBill();
 
-  // Deduct stock in Firestore
+  // Deduct stock
   const stockUpdates=bItems.map(bi=>{
     const it=items.find(i=>i.id===bi.itemId);
     if(it)return fsUpdate('items',bi.itemId,{stock:Math.max(0,it.stock-bi.qty)});
@@ -942,21 +1153,20 @@ async function saveBill(){
   if(cPhone){
     let c=custs.find(x=>x.phone===cPhone);
     if(!c){
-      const newCust={name:cName,phone:cPhone,address:'',udhar:0,totalBought:tot,lastPurchase:new Date().toISOString(),createdAt:new Date().toISOString()};
+      const newCust={name:cName,phone:cPhone,address:cAddr,udhar:0,totalBought:tot,lastPurchase:new Date().toISOString(),createdAt:new Date().toISOString()};
       custId=await fsAdd('custs',newCust);
     } else {
       custId=c.id;
       const upd={name:cName,totalBought:(c.totalBought||0)+tot,lastPurchase:new Date().toISOString()};
+      if(cAddr) upd.address=cAddr;
       if(payMode==='udhar')upd.udhar=(c.udhar||0)+tot;
       await fsUpdate('custs',custId,upd);
     }
   }
 
-  // Save bill
-  const bill={billNo,date:new Date().toISOString(),customerName:cName,customerPhone:cPhone,customerId:custId,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode,createdAt:new Date().toISOString()};
+  const bill={billNo,date:new Date().toISOString(),customerName:cName,customerPhone:cPhone,customerAddress:cAddr,customerId:custId,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode,createdAt:new Date().toISOString()};
   const newBillId=await fsAdd('bills',bill);
   bill.id=newBillId;
-
   await bumpBillNo();
   toast(`Bill #${bill.billNo} saved! ✅`);
   clearBill();
@@ -966,20 +1176,29 @@ async function saveBill(){
 }
 
 function clearBill(){
-  bItems=[];payMode='cash';
-  ['b-name','b-ph'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  bItems=[];payMode='cash';selItemId=null;activeCat='All';
+  ['b-name','b-ph','b-addr'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   const bd=document.getElementById('b-disc');if(bd)bd.value=0;
   const bdt=document.getElementById('b-dt');if(bdt)bdt.value='flat';
   const bg=document.getElementById('b-gst');if(bg)bg.value='18';
   const bn=document.getElementById('b-no');if(bn)bn.textContent='#'+billNo;
-  setPay('cash');renderBItems();calcBill();updateBDrop();
+  const sr=document.getElementById('b-search');if(sr)sr.value='';
+  const hp=document.getElementById('custHistPanel');if(hp)hp.style.display='none';
+  const sir=document.getElementById('selItemRow');if(sir)sir.style.display='none';
+  setPay('cash');renderBItems();calcBill();
+  renderCatTabs();renderItemGrid();renderQuickAdd();
 }
+
 function prevBill(){
   if(!bItems.length){toast('Add items first','e');return;}
   const{sub,gstT,dAmt,dv,dt,tot,gR}=calcBill();
-  const fb={billNo,date:new Date().toISOString(),customerName:document.getElementById('b-name').value||'Walk-in',customerPhone:document.getElementById('b-ph').value,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode};
+  const fb={billNo,date:new Date().toISOString(),customerName:document.getElementById('b-name').value||'Walk-in',customerPhone:document.getElementById('b-ph').value,customerAddress:document.getElementById('b-addr').value,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode};
   document.getElementById('billPrev').innerHTML=buildBillPreview(fb);viewBillId=null;openMo('mBill');
 }
+
+// legacy stubs — no longer needed but kept to avoid errors
+function updateBDrop(){}
+function fillPrice(){}
 
 // ═══════════════════════════════════════════
 // BILL PREVIEW HTML
@@ -1003,6 +1222,7 @@ function buildBillPreview(bill){
       <div style="font-size:10px;color:#64748b;text-transform:uppercase;margin-bottom:3px">Bill To</div>
       <div style="font-weight:700;font-size:14px">${bill.customerName}</div>
       ${bill.customerPhone?`<div style="color:#64748b">📞 ${bill.customerPhone}</div>`:''}
+      ${bill.customerAddress?`<div style="color:#64748b;margin-top:2px">📍 ${bill.customerAddress}</div>`:''}
     </div>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:11px">
       <thead><tr style="background:#f8fafc">
@@ -1124,12 +1344,14 @@ function buildPDFDoc(bill){
   y+=28;
 
   // ── CUSTOMER BOX ────────────────────────────────────────────────────────
+  const custAddr=bill.customerAddress||'';
+  const custBoxH=custAddr?24:18;
   doc.setFillColor(...LIGHT);
-  doc.roundedRect(mg, y, W-mg*2, 18, 3,3,'F');
+  doc.roundedRect(mg, y, W-mg*2, custBoxH, 3,3,'F');
   doc.setDrawColor(...MID); doc.setLineWidth(0.3);
-  doc.roundedRect(mg, y, W-mg*2, 18, 3,3,'S');
+  doc.roundedRect(mg, y, W-mg*2, custBoxH, 3,3,'S');
   doc.setFillColor(CR,CG,CB);
-  doc.roundedRect(mg, y, 3, 18, 1.5,1.5,'F');
+  doc.roundedRect(mg, y, 3, custBoxH, 1.5,1.5,'F');
   doc.setTextColor(...GREY); doc.setFont('helvetica','normal'); doc.setFontSize(6.5);
   doc.text('BILL TO', mg+7, y+6.5);
   doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...DARK);
@@ -1138,7 +1360,11 @@ function buildPDFDoc(bill){
     doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...GREY);
     doc.text('Ph: '+bill.customerPhone, mg+7+doc.getTextWidth(bill.customerName)+5, y+13.5);
   }
-  y+=24;
+  if(custAddr){
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY);
+    doc.text(custAddr, mg+7, y+20);
+  }
+  y+=custBoxH+6;
 
   // ── ITEMS TABLE ──────────────────────────────────────────────────────────
   const rows=bill.items?.map((it,i)=>{
@@ -1304,9 +1530,10 @@ async function waBill(){
   const doc=buildPDFDoc(bill);
   const fileName=`Invoice_${bill.billNo}_${(bill.customerName||'Customer').replace(/\s+/g,'_')}.pdf`;
   const pdfBlob=doc.output('blob');
+  // Always use customer phone number directly
   const ph=bill.customerPhone ? '91'+bill.customerPhone.replace(/\D/g,'') : '';
 
-  // Try Web Share API (works on Android Chrome/mobile)
+  // Try Web Share API — works on Android Chrome (shares PDF directly)
   if(navigator.canShare && navigator.canShare({files:[new File([pdfBlob],'test.pdf',{type:'application/pdf'})]})){
     const file=new File([pdfBlob], fileName, {type:'application/pdf'});
     try{
@@ -1315,30 +1542,35 @@ async function waBill(){
         text:`Bill from ${settings.shopName||'our shop'}. Total: Rs.${f(Math.round(bill.total))}`,
         files:[file]
       });
-      toast('PDF shared via WhatsApp! ✅');
+      toast('PDF shared! ✅');
       return;
-    } catch(e){
-      // User cancelled or error — fall through to download method
-    }
+    } catch(e){ /* cancelled or not supported — fall through */ }
   }
 
-  // Fallback: download PDF + open WhatsApp with text
-  // Step 1: download the PDF automatically
+  // Fallback: auto-download PDF + open WhatsApp with that customer's number
   const url=URL.createObjectURL(pdfBlob);
   const a=document.createElement('a');
   a.href=url; a.download=fileName; a.click();
   URL.revokeObjectURL(url);
 
-  // Step 2: wait 800ms then open WhatsApp (user attaches downloaded PDF)
+  // Build WhatsApp message
+  const msg=
+    `*${settings.shopName||'Our Shop'}* 🏪\n`+
+    `*TAX INVOICE* — Bill #${bill.billNo}\n`+
+    `Date: ${new Date(bill.date?.toDate?.()??bill.date).toLocaleDateString('en-IN')}\n`+
+    `Customer: ${bill.customerName}${bill.customerAddress?'\nAddress: '+bill.customerAddress:''}\n\n`+
+    bill.items?.map(i=>`• ${i.name}  ×${i.qty}  =  Rs.${f(Math.round(i.total))}`).join('\n')+
+    `\n${'─'.repeat(30)}\n`+
+    `*Grand Total: Rs.${f(Math.round(bill.total))}*  (${bill.payType?.toUpperCase()})`+
+    (bill.payType==='udhar'?`\n⚠️ Balance Due: Rs.${f(Math.round(bill.total))}`:'') +
+    `\n\n📎 PDF bill downloaded — please attach it.\n\nThank you! 🙏 ${settings.shopPhone||''}`;
+
+  // Open WhatsApp directly on customer number
   setTimeout(()=>{
-    const msg=`*${settings.shopName||'Our Shop'}* 🏪\n*TAX INVOICE* — Bill #${bill.billNo}\nDate: ${new Date(bill.date?.toDate?.()??bill.date).toLocaleDateString('en-IN')}\nCustomer: ${bill.customerName}\n\n`+
-      bill.items?.map(i=>`• ${i.name}  ×${i.qty}  =  Rs.${f(Math.round(i.total))}`).join('\n')+
-      `\n${'─'.repeat(32)}\n*Grand Total: Rs.${f(Math.round(bill.total))}*  (${bill.payType?.toUpperCase()})` +
-      (bill.payType==='udhar' ? `\n⚠️ Balance Due: Rs.${f(Math.round(bill.total))}` : '') +
-      `\n\n📎 PDF bill has been downloaded — please attach it in WhatsApp.\n\nThank you! 🙏 ${settings.shopPhone||''}`;
     window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank');
-    toast('PDF downloaded! Attach it in WhatsApp 📎','i');
-  }, 800);
+    if(ph) toast(`WhatsApp opened for ${bill.customerPhone} 📲`,'i');
+    else toast('PDF downloaded! Open WhatsApp and attach it 📎','i');
+  }, 700);
 }
 
 // ═══════════════════════════════════════════
