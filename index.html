@@ -4,11 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>ShopManager Pro ⚡ — Live Sync</title>
+<script>
+  // Suppress Tailwind CDN production warning
+  if(typeof window !== 'undefined') window._tailwindConfig = {};
+</script>
 <script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // Override Tailwind base styles for dark theme
+  tailwind.config = {
+    corePlugins: { preflight: false }
+  }
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
 <!-- Firebase Compat SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
@@ -44,9 +54,30 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-h
 .bw{background:rgba(245,158,11,.13);color:var(--wrn);}
 .bb{background:rgba(0,212,170,.13);color:var(--accent);}
 .bp{background:rgba(124,58,237,.13);color:var(--pur);}
-input,select,textarea{background:var(--card2);border:1px solid var(--bdr);border-radius:9px;padding:9px 13px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:13.5px;width:100%;outline:none;transition:border .15s;}
-input:focus,select:focus,textarea:focus{border-color:var(--accent);}
-select option{background:var(--card);}
+input,select,textarea{
+  background:var(--card2) !important;
+  border:1px solid var(--bdr) !important;
+  border-radius:9px;
+  padding:9px 13px;
+  color:var(--tx) !important;
+  font-family:'DM Sans',sans-serif;
+  font-size:13.5px;
+  width:100%;
+  outline:none;
+  transition:border .15s;
+  -webkit-text-fill-color:var(--tx) !important;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent) !important;background:var(--card2) !important;}
+input::placeholder,textarea::placeholder{color:var(--mu) !important;opacity:1 !important;}
+/* Fix browser autofill background */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus{
+  -webkit-box-shadow:0 0 0 1000px var(--card2) inset !important;
+  -webkit-text-fill-color:var(--tx) !important;
+  border-color:var(--bdr) !important;
+}
+select option{background:var(--card);color:var(--tx);}
 label{font-size:11px;color:var(--mu);font-weight:500;margin-bottom:4px;display:block;}
 .btn{display:inline-flex;align-items:center;gap:5px;padding:9px 16px;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .15s;font-family:'DM Sans',sans-serif;white-space:nowrap;}
 .ba{background:var(--accent);color:#000;}.ba:hover{background:#00c09a;}
@@ -249,6 +280,7 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
             <div><label>Name</label><input id="b-name" placeholder="Walk-in" list="cdl"><datalist id="cdl"></datalist></div>
           </div>
           <div style="margin-bottom:8px"><label>Address (optional)</label><input id="b-addr" placeholder="Customer address for bill"></div>
+          <div style="margin-bottom:8px"><label>Customer GST No. (B2B — optional)</label><input id="b-cgst" placeholder="e.g. 09AAAAA0000A1Z5"></div>
           <!-- Purchase History Panel -->
           <div id="custHistPanel" style="display:none;padding:10px;background:var(--card2);border-radius:9px;margin-bottom:8px;border:1px solid var(--bdr)">
             <div style="font-size:11px;color:var(--mu);font-weight:600;margin-bottom:6px">🕐 LAST PURCHASES</div>
@@ -395,18 +427,26 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
       <select id="rY" onchange="renderRep()" style="width:auto;padding:8px 12px"></select>
       <button class="btn bg2 bsm" onclick="dlReportPDF()">📥 Download PDF</button>
     </div>
+    <!-- Row 1: Revenue + Profit stats -->
     <div class="g4" style="margin-bottom:12px">
       <div class="card2" style="text-align:center"><div style="font-size:10px;color:var(--mu)">YEAR REVENUE</div><div class="brand" style="font-size:20px;font-weight:700;color:var(--accent)" id="r-yr">₹0</div></div>
+      <div class="card2" style="text-align:center;border:1px solid rgba(16,185,129,.3)"><div style="font-size:10px;color:var(--mu)">YEAR PROFIT 🟢</div><div class="brand" style="font-size:20px;font-weight:700;color:var(--ok)" id="r-yp">₹0</div><div style="font-size:10px;color:var(--mu);margin-top:2px" id="r-ypm">0% margin</div></div>
       <div class="card2" style="text-align:center"><div style="font-size:10px;color:var(--mu)">TOTAL BILLS</div><div class="brand" style="font-size:20px;font-weight:700;color:var(--or)" id="r-yb">0</div></div>
       <div class="card2" style="text-align:center"><div style="font-size:10px;color:var(--mu)">GST COLLECTED</div><div class="brand" style="font-size:20px;font-weight:700;color:var(--pur)" id="r-yg">₹0</div></div>
-      <div class="card2" style="text-align:center"><div style="font-size:10px;color:var(--mu)">AVG BILL</div><div class="brand" style="font-size:20px;font-weight:700;color:var(--wrn)" id="r-avg">₹0</div></div>
     </div>
+    <!-- Row 2: Charts -->
     <div class="g2" style="margin-bottom:12px">
-      <div class="card"><div class="brand" style="font-weight:700;margin-bottom:12px">Monthly Revenue</div><canvas id="repChart" height="200"></canvas></div>
+      <div class="card"><div class="brand" style="font-weight:700;margin-bottom:12px">Revenue vs Profit</div><canvas id="repChart" height="200"></canvas></div>
       <div class="card"><div class="brand" style="font-weight:700;margin-bottom:12px">Payment Split</div><canvas id="pieChart" height="200"></canvas></div>
     </div>
+    <!-- Top profit items -->
+    <div class="card" style="margin-bottom:12px">
+      <div class="brand" style="font-weight:700;margin-bottom:12px">🏆 Top Profit Items</div>
+      <div id="r-topProfit" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px"></div>
+    </div>
+    <!-- Month-wise table with profit -->
     <div class="card"><div class="brand" style="font-weight:700;margin-bottom:12px">Month-wise Summary</div>
-      <div style="overflow-x:auto"><table><thead><tr><th>MONTH</th><th>BILLS</th><th>REVENUE</th><th>GST</th><th>CASH</th><th>UPI</th><th>UDHAR</th></tr></thead><tbody id="rBody"></tbody></table></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>MONTH</th><th>BILLS</th><th>REVENUE</th><th>COST</th><th>PROFIT</th><th>MARGIN</th><th>GST</th></tr></thead><tbody id="rBody"></tbody></table></div>
     </div>
   </div>
 
@@ -439,6 +479,24 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
         <div style="display:grid;gap:10px">
           <div class="g2"><div><label>Bank Name</label><input id="s-bn" placeholder="State Bank of India"></div><div><label>Account Number</label><input id="s-ba" placeholder="XXXX XXXX XXXX"></div></div>
           <div class="g2"><div><label>IFSC Code</label><input id="s-bi" placeholder="SBIN0001234"></div><div><label>UPI ID</label><input id="s-bu" placeholder="shopname@upi"></div></div>
+          <!-- QR Upload -->
+          <div>
+            <label>Payment QR Image (PhonePe / GPay / Paytm — appears in PDF bill)</label>
+            <div style="display:flex;align-items:center;gap:12px;margin-top:6px;flex-wrap:wrap">
+              <div style="position:relative">
+                <input type="file" id="s-qr" accept="image/*" onchange="uploadQR(event)" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%">
+                <button class="btn bg2 bsm" style="pointer-events:none">📷 Upload QR</button>
+              </div>
+              <div id="qrPreviewWrap" style="display:none;align-items:center;gap:10px">
+                <img id="qrPreview" style="width:80px;height:80px;object-fit:contain;border-radius:8px;border:1px solid var(--bdr);padding:4px;background:#fff">
+                <div>
+                  <div style="font-size:12px;font-weight:600;color:var(--ok)">✅ QR Uploaded!</div>
+                  <button class="btn bd bxs" style="margin-top:4px" onclick="removeQR()">Remove</button>
+                </div>
+              </div>
+              <div id="qrNoImg" style="font-size:12px;color:var(--mu)">No QR uploaded yet</div>
+            </div>
+          </div>
         </div>
         <button class="btn ba" style="margin-top:13px;width:100%" onclick="saveSet()">💾 Save Settings</button>
       </div>
@@ -630,7 +688,6 @@ let settings = {
 
 let bItems=[],payMode='cash',billNo=1000;
 let curPayCust=null,curStockItem=null,viewBillId=null,scanMode='bill';
-let html5QR=null;
 let dChart=null,rChart=null,pChart=null;
 let fbReady=false;
 let unsubscribers=[];
@@ -769,9 +826,19 @@ function openMo(id){document.getElementById(id).classList.add('on');}
 function closeMo(id){document.getElementById(id).classList.remove('on');}
 
 // ═══════════════════════════════════════════
-// BARCODE SCANNER
+// BARCODE SCANNER — ZXing (Fast & Accurate)
 // ═══════════════════════════════════════════
-const scanLabels={bill:'🧾 BILLING — Scan to add product',inv:'📦 STOCK IN — Scan to update stock',assign:'🔲 ASSIGN — Scan to link barcode'};
+let zxingReader = null;
+let scanStream  = null;
+let scanActive  = false;
+let torchOn     = false;
+
+const scanLabels={
+  bill:'🧾 BILLING — Scan to add product',
+  inv:'📦 STOCK IN — Scan to update stock',
+  assign:'🔲 ASSIGN — Scan to link barcode'
+};
+
 function openScan(mode){
   scanMode=mode;
   document.getElementById('scanModeLabel').textContent=scanLabels[mode]||'Scan barcode';
@@ -781,33 +848,125 @@ function openScan(mode){
   openMo('mScan');
   setTimeout(startScanner,200);
 }
-function startScanner(){
-  if(html5QR){html5QR.stop().catch(()=>{}).then(()=>{html5QR.clear();launchQR();});}
-  else launchQR();
-}
-function launchQR(){
-  document.getElementById('scanReader').innerHTML='';
-  html5QR=new Html5Qrcode('scanReader');
-  html5QR.start({facingMode:'environment'},{fps:12,qrbox:{width:220,height:130},aspectRatio:1.6},(code)=>{
-    beep();try{navigator.vibrate&&navigator.vibrate([100,30,60]);}catch(e){}
-    showScanResult(code);html5QR.pause();
-    setTimeout(()=>handleBC(code),500);
-  },()=>{}).then(()=>{
-    document.getElementById('scanStatus').textContent='Point camera at barcode…';
-  }).catch(err=>{
-    document.getElementById('scanStatus').innerHTML=`<span style="color:var(--err)">❌ Camera error — use manual entry below</span>`;
+
+async function startScanner(){
+  await stopScanner();
+  scanActive=true;
+
+  // Check ZXing available
+  if(typeof ZXing==='undefined'){
+    document.getElementById('scanStatus').innerHTML='<span style="color:var(--err)">❌ Scanner library not loaded. Use manual entry.</span>';
+    return;
+  }
+
+  const hints=new Map();
+  const formats=[
+    ZXing.BarcodeFormat.EAN_13,
+    ZXing.BarcodeFormat.EAN_8,
+    ZXing.BarcodeFormat.CODE_128,
+    ZXing.BarcodeFormat.CODE_39,
+    ZXing.BarcodeFormat.UPC_A,
+    ZXing.BarcodeFormat.UPC_E,
+    ZXing.BarcodeFormat.QR_CODE,
+    ZXing.BarcodeFormat.DATA_MATRIX,
+    ZXing.BarcodeFormat.ITF,
+  ];
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+
+  zxingReader=new ZXing.BrowserMultiFormatReader(hints, {
+    delayBetweenScanAttempts:80,
+    delayBetweenScanSuccess:1500
   });
+
+  // Build video element inside scanReader
+  const wrap=document.getElementById('scanReader');
+  wrap.innerHTML='';
+  const video=document.createElement('video');
+  video.setAttribute('playsinline','');
+  video.style.cssText='width:100%;display:block;border-radius:10px;';
+  wrap.appendChild(video);
+
+  // Torch toggle button
+  const torchBtn=document.createElement('button');
+  torchBtn.id='torchBtn';
+  torchBtn.className='btn bg2 bsm';
+  torchBtn.style.cssText='position:absolute;top:10px;right:10px;z-index:20;padding:6px 10px;font-size:12px;';
+  torchBtn.textContent='🔦 Torch';
+  torchBtn.onclick=toggleTorch;
+  document.getElementById('scanWrap').appendChild(torchBtn);
+
+  try {
+    // Get camera stream with continuous autofocus + high resolution
+    scanStream=await navigator.mediaDevices.getUserMedia({
+      video:{
+        facingMode:{ideal:'environment'},
+        width:{ideal:1920},
+        height:{ideal:1080},
+        focusMode:{ideal:'continuous'},
+        zoom:{ideal:1}
+      }
+    });
+    video.srcObject=scanStream;
+    await video.play();
+
+    document.getElementById('scanStatus').textContent='📷 Point camera at barcode…';
+
+    // Start decoding
+    zxingReader.decodeFromStream(scanStream, video, (result, err)=>{
+      if(!scanActive) return;
+      if(result){
+        const code=result.getText();
+        beep();
+        try{navigator.vibrate&&navigator.vibrate([80,30,80]);}catch(e){}
+        showScanResult(code);
+        scanActive=false;
+        setTimeout(()=>handleBC(code), 400);
+      }
+    });
+
+  } catch(err){
+    document.getElementById('scanStatus').innerHTML=
+      `<span style="color:var(--err)">❌ Camera error: ${err.message||err}</span><br><small>Use manual entry below</small>`;
+  }
 }
+
+async function toggleTorch(){
+  if(!scanStream) return;
+  const track=scanStream.getVideoTracks()[0];
+  if(!track) return;
+  try{
+    torchOn=!torchOn;
+    await track.applyConstraints({advanced:[{torch:torchOn}]});
+    const btn=document.getElementById('torchBtn');
+    if(btn) btn.textContent=torchOn?'🔦 Off':'🔦 Torch';
+    btn.style.background=torchOn?'var(--wrn)':'';
+  } catch(e){ toast('Torch not supported on this device','w'); torchOn=false; }
+}
+
+async function stopScanner(){
+  scanActive=false;
+  torchOn=false;
+  if(zxingReader){ try{zxingReader.reset();}catch(e){} zxingReader=null; }
+  if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream=null; }
+  const tb=document.getElementById('torchBtn');
+  if(tb) tb.remove();
+}
+
 function showScanResult(code){
   document.getElementById('scanVal').textContent=code;
   const item=items.find(i=>i.barcode===code);
-  document.getElementById('scanItemName').textContent=item?'✅ Found: '+item.name:'⚠️ Not found in inventory';
+  document.getElementById('scanItemName').textContent=item?'✅ Found: '+item.name:'⚠️ Not in inventory';
   document.getElementById('scanResult').style.display='block';
+  document.getElementById('scanStatus').textContent='✅ Scanned! Processing…';
 }
-function closeScan(){
-  if(html5QR){html5QR.stop().catch(()=>{});html5QR=null;}
+
+async function closeScan(){
+  await stopScanner();
   closeMo('mScan');
+  document.getElementById('scanReader').innerHTML='';
 }
+
 function handleBC(code){
   if(!code){toast('Enter a barcode','w');return;}
   document.getElementById('manBC').value='';
@@ -832,7 +991,18 @@ function handleBC(code){
     document.getElementById('ei-bc').value=code;closeScan();toast('Barcode assigned: '+code);
   }
 }
-function beep(){try{const ac=new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator();const g=ac.createGain();o.connect(g);g.connect(ac.destination);o.type='square';o.frequency.value=1400;g.gain.setValueAtTime(0.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.12);o.start();o.stop(ac.currentTime+0.12);}catch(e){}}
+
+function beep(){
+  try{
+    const ac=new(window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator();const g=ac.createGain();
+    o.connect(g);g.connect(ac.destination);
+    o.type='sine';o.frequency.value=1800;
+    g.gain.setValueAtTime(0.3,ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.15);
+    o.start();o.stop(ac.currentTime+0.15);
+  }catch(e){}
+}
 
 // ═══════════════════════════════════════════
 // DASHBOARD
@@ -1138,6 +1308,7 @@ async function saveBill(){
   const cName=(document.getElementById('b-name').value||'Walk-in').trim();
   const cPhone=document.getElementById('b-ph').value.trim();
   const cAddr=document.getElementById('b-addr').value.trim();
+  const cGST=document.getElementById('b-cgst')?.value.trim()||'';
   const{sub,gstT,dAmt,dv,dt,tot,gR}=calcBill();
 
   // Deduct stock
@@ -1164,7 +1335,7 @@ async function saveBill(){
     }
   }
 
-  const bill={billNo,date:new Date().toISOString(),customerName:cName,customerPhone:cPhone,customerAddress:cAddr,customerId:custId,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode,createdAt:new Date().toISOString()};
+  const bill={billNo,date:new Date().toISOString(),customerName:cName,customerPhone:cPhone,customerAddress:cAddr,customerGST:cGST,customerId:custId,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode,createdAt:new Date().toISOString()};
   const newBillId=await fsAdd('bills',bill);
   bill.id=newBillId;
   await bumpBillNo();
@@ -1177,7 +1348,7 @@ async function saveBill(){
 
 function clearBill(){
   bItems=[];payMode='cash';selItemId=null;activeCat='All';
-  ['b-name','b-ph','b-addr'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['b-name','b-ph','b-addr','b-cgst'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   const bd=document.getElementById('b-disc');if(bd)bd.value=0;
   const bdt=document.getElementById('b-dt');if(bdt)bdt.value='flat';
   const bg=document.getElementById('b-gst');if(bg)bg.value='18';
@@ -1192,7 +1363,7 @@ function clearBill(){
 function prevBill(){
   if(!bItems.length){toast('Add items first','e');return;}
   const{sub,gstT,dAmt,dv,dt,tot,gR}=calcBill();
-  const fb={billNo,date:new Date().toISOString(),customerName:document.getElementById('b-name').value||'Walk-in',customerPhone:document.getElementById('b-ph').value,customerAddress:document.getElementById('b-addr').value,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode};
+  const fb={billNo,date:new Date().toISOString(),customerName:document.getElementById('b-name').value||'Walk-in',customerPhone:document.getElementById('b-ph').value,customerAddress:document.getElementById('b-addr').value,customerGST:document.getElementById('b-cgst')?.value||'',items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode};
   document.getElementById('billPrev').innerHTML=buildBillPreview(fb);viewBillId=null;openMo('mBill');
 }
 
@@ -1223,6 +1394,7 @@ function buildBillPreview(bill){
       <div style="font-weight:700;font-size:14px">${bill.customerName}</div>
       ${bill.customerPhone?`<div style="color:#64748b">📞 ${bill.customerPhone}</div>`:''}
       ${bill.customerAddress?`<div style="color:#64748b;margin-top:2px">📍 ${bill.customerAddress}</div>`:''}
+      ${bill.customerGST?`<div style="color:#64748b;margin-top:2px;font-weight:600">GSTIN: ${bill.customerGST}</div>`:''}
     </div>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:11px">
       <thead><tr style="background:#f8fafc">
@@ -1345,7 +1517,8 @@ function buildPDFDoc(bill){
 
   // ── CUSTOMER BOX ────────────────────────────────────────────────────────
   const custAddr=bill.customerAddress||'';
-  const custBoxH=custAddr?24:18;
+  const custGST=bill.customerGST||'';
+  const custBoxH=18+(custAddr?6:0)+(custGST?6:0);
   doc.setFillColor(...LIGHT);
   doc.roundedRect(mg, y, W-mg*2, custBoxH, 3,3,'F');
   doc.setDrawColor(...MID); doc.setLineWidth(0.3);
@@ -1360,10 +1533,9 @@ function buildPDFDoc(bill){
     doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...GREY);
     doc.text('Ph: '+bill.customerPhone, mg+7+doc.getTextWidth(bill.customerName)+5, y+13.5);
   }
-  if(custAddr){
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY);
-    doc.text(custAddr, mg+7, y+20);
-  }
+  let custY=y+20;
+  if(custAddr){doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.text('📍 '+custAddr,mg+7,custY);custY+=6;}
+  if(custGST){doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(...DARK);doc.text('GSTIN: '+custGST,mg+7,custY);}
   y+=custBoxH+6;
 
   // ── ITEMS TABLE ──────────────────────────────────────────────────────────
@@ -1474,17 +1646,48 @@ function buildPDFDoc(bill){
     doc.setDrawColor(...MID); doc.setLineWidth(0.3);
     doc.line(midX, secY+3, midX, secY+42);
 
-    // RIGHT — Bank Details
+    // RIGHT — Bank Details + Real Payment QR
     doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...DARK);
     doc.text('Bank / Payment Details:', midX+4, secY+8);
     doc.setFont('helvetica','normal'); doc.setFontSize(7.2); doc.setTextColor(...GREY);
     const bank=[
-      'Bank Name : '+( s.bankName||'State Bank of India'),
+      'Bank Name : '+(s.bankName||'State Bank of India'),
       'Account No: '+(s.bankAcc||'XXXX XXXX XXXX'),
       'IFSC Code  : '+(s.bankIFSC||'SBIN0001234'),
       'UPI ID       : '+(s.bankUPI||'yourname@upi'),
     ];
-    bank.forEach((b,i)=>doc.text(b, midX+4, secY+16+(i*6)));
+    bank.forEach((b,i)=>doc.text(b, midX+4, secY+16+(i*5.5)));
+
+    // Real QR image from settings
+    const qrDataUrl=localStorage.getItem('sm_qr_image');
+    if(qrDataUrl){
+      const qrX=W-mg-30, qrY=secY+3, qrS=28;
+      // White background box
+      doc.setFillColor(255,255,255);
+      doc.roundedRect(qrX-3, qrY-3, qrS+6, qrS+10, 2,2,'F');
+      doc.setDrawColor(CR,CG,CB); doc.setLineWidth(0.4);
+      doc.roundedRect(qrX-3, qrY-3, qrS+6, qrS+10, 2,2,'S');
+      // Add actual QR image
+      doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrS, qrS);
+      // Label
+      doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.setTextColor(CR,CG,CB);
+      doc.text('SCAN & PAY', qrX+qrS/2, qrY+qrS+5, {align:'center'});
+    } else if(s.bankUPI){
+      // Fallback text box if no QR uploaded
+      const qrX=W-mg-32, qrY=secY+3, qrW=30, qrH=32;
+      doc.setFillColor(248,250,252);
+      doc.roundedRect(qrX, qrY, qrW, qrH, 2,2,'F');
+      doc.setDrawColor(CR,CG,CB); doc.setLineWidth(0.4);
+      doc.roundedRect(qrX, qrY, qrW, qrH, 2,2,'S');
+      doc.setTextColor(CR,CG,CB); doc.setFont('helvetica','bold'); doc.setFontSize(7);
+      doc.text('UPI', qrX+qrW/2, qrY+10, {align:'center'});
+      doc.setFont('helvetica','normal'); doc.setFontSize(6);
+      doc.setTextColor(...GREY);
+      const upiLines=doc.splitTextToSize(s.bankUPI, qrW-4);
+      doc.text(upiLines, qrX+qrW/2, qrY+17, {align:'center'});
+      doc.setFont('helvetica','bold'); doc.setFontSize(6.5); doc.setTextColor(CR,CG,CB);
+      doc.text('SCAN & PAY', qrX+qrW/2, qrY+qrH-3, {align:'center'});
+    }
 
     // ── SIGNATURE BOXES ────────────────────────────────────────────────────
     const sigY=secY+48;
@@ -1658,24 +1861,108 @@ function sendWA(cid){const c=custs.find(x=>x.id===cid);if(!c)return;const msg=(s
 // ═══════════════════════════════════════════
 // REPORTS
 // ═══════════════════════════════════════════
+// ═══════════════════════════════════════════
+// REPORTS — WITH PROFIT
+// ═══════════════════════════════════════════
+function calcBillProfit(bill){
+  // Sum up (sellPrice - buyPrice) * qty for each item in bill
+  return (bill.items||[]).reduce((sum,bi)=>{
+    const invItem=items.find(i=>i.id===bi.itemId);
+    const cost=(invItem?.buyPrice||0)*bi.qty;
+    return sum+(bi.total-cost);
+  },0);
+}
+
 function renderRep(){
   const yr=parseInt(document.getElementById('rY')?.value)||new Date().getFullYear();
   const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
   const md=MN.map((_,m)=>{
     const mb=bills.filter(b=>{const d=new Date(b.date?.toDate?.()??b.date);return d.getMonth()===m&&d.getFullYear()===yr;});
-    return{bills:mb.length,rev:mb.reduce((s,b)=>s+b.total,0),gst:mb.reduce((s,b)=>s+(b.gstT||0),0),cash:mb.filter(b=>b.payType==='cash').reduce((s,b)=>s+b.total,0),upi:mb.filter(b=>b.payType==='upi').reduce((s,b)=>s+b.total,0),udhar:mb.filter(b=>b.payType==='udhar').reduce((s,b)=>s+b.total,0)};
+    const rev=mb.reduce((s,b)=>s+b.total,0);
+    const cost=mb.reduce((s,b)=>{
+      return s+(b.items||[]).reduce((ss,bi)=>{
+        const inv=items.find(i=>i.id===bi.itemId);
+        return ss+(inv?.buyPrice||0)*bi.qty;
+      },0);
+    },0);
+    const profit=rev-cost;
+    return{
+      bills:mb.length, rev, cost, profit,
+      gst:mb.reduce((s,b)=>s+(b.gstT||0),0),
+      cash:mb.filter(b=>b.payType==='cash').reduce((s,b)=>s+b.total,0),
+      upi:mb.filter(b=>b.payType==='upi').reduce((s,b)=>s+b.total,0),
+      udhar:mb.filter(b=>b.payType==='udhar').reduce((s,b)=>s+b.total,0)
+    };
   });
-  const yRev=md.reduce((s,m)=>s+m.rev,0),yB=md.reduce((s,m)=>s+m.bills,0),yG=md.reduce((s,m)=>s+m.gst,0);
+
+  const yRev=md.reduce((s,m)=>s+m.rev,0);
+  const yProfit=md.reduce((s,m)=>s+m.profit,0);
+  const yB=md.reduce((s,m)=>s+m.bills,0);
+  const yG=md.reduce((s,m)=>s+m.gst,0);
+  const yMargin=yRev>0?Math.round(yProfit/yRev*100):0;
+
   if(document.getElementById('r-yr'))document.getElementById('r-yr').textContent='₹'+f(yRev);
+  if(document.getElementById('r-yp'))document.getElementById('r-yp').textContent='₹'+f(yProfit);
+  if(document.getElementById('r-ypm'))document.getElementById('r-ypm').textContent=yMargin+'% margin';
   if(document.getElementById('r-yb'))document.getElementById('r-yb').textContent=yB;
   if(document.getElementById('r-yg'))document.getElementById('r-yg').textContent='₹'+f(yG);
-  if(document.getElementById('r-avg'))document.getElementById('r-avg').textContent='₹'+f(yB?Math.round(yRev/yB):0);
+
+  // Revenue vs Profit chart
   if(rChart)rChart.destroy();
-  rChart=new Chart(document.getElementById('repChart').getContext('2d'),{type:'bar',data:{labels:MN,datasets:[{label:'Cash',data:md.map(d=>d.cash),backgroundColor:'rgba(16,185,129,.7)',borderRadius:5},{label:'UPI',data:md.map(d=>d.upi),backgroundColor:'rgba(0,212,170,.7)',borderRadius:5},{label:'Udhar',data:md.map(d=>d.udhar),backgroundColor:'rgba(239,68,68,.7)',borderRadius:5}]},options:{responsive:true,plugins:{legend:{labels:{color:'#94a3b8'}}},scales:{x:{stacked:true,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#526070'}},y:{stacked:true,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#526070',callback:v=>'₹'+f(v)}}}}});
+  rChart=new Chart(document.getElementById('repChart').getContext('2d'),{
+    type:'bar',
+    data:{
+      labels:MN,
+      datasets:[
+        {label:'Revenue',data:md.map(d=>d.rev),backgroundColor:'rgba(0,212,170,.5)',borderColor:'rgba(0,212,170,1)',borderWidth:1.5,borderRadius:5},
+        {label:'Profit',data:md.map(d=>d.profit),backgroundColor:'rgba(16,185,129,.85)',borderColor:'rgba(16,185,129,1)',borderWidth:1.5,borderRadius:5}
+      ]
+    },
+    options:{responsive:true,plugins:{legend:{labels:{color:'#94a3b8'}}},scales:{x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#526070'}},y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#526070',callback:v=>'₹'+f(v)}}}}
+  });
+
+  // Payment pie
   const tc2=md.reduce((s,m)=>s+m.cash,0),tu=md.reduce((s,m)=>s+m.upi,0),tdh=md.reduce((s,m)=>s+m.udhar,0);
   if(pChart)pChart.destroy();
   pChart=new Chart(document.getElementById('pieChart').getContext('2d'),{type:'doughnut',data:{labels:['Cash','UPI','Udhar'],datasets:[{data:[tc2,tu,tdh],backgroundColor:['rgba(16,185,129,.8)','rgba(0,212,170,.8)','rgba(239,68,68,.8)'],borderColor:'transparent',hoverOffset:5}]},options:{responsive:true,cutout:'65%',plugins:{legend:{labels:{color:'#94a3b8'}}}}});
-  if(document.getElementById('rBody'))document.getElementById('rBody').innerHTML=md.map((m,i)=>m.bills>0?`<tr><td><strong>${MN[i]} ${yr}</strong></td><td>${m.bills}</td><td><strong style="color:var(--accent)">₹${f(m.rev)}</strong></td><td style="color:var(--mu)">₹${f(m.gst)}</td><td>₹${f(m.cash)}</td><td>₹${f(m.upi)}</td><td>${m.udhar>0?`<span style="color:var(--err)">₹${f(m.udhar)}</span>`:'₹0'}</td></tr>`:'').join('');
+
+  // Top profit items
+  const itemProfit={};
+  bills.filter(b=>{const d=new Date(b.date?.toDate?.()??b.date);return d.getFullYear()===yr;}).forEach(b=>{
+    (b.items||[]).forEach(bi=>{
+      const inv=items.find(i=>i.id===bi.itemId);
+      const p=(bi.price-(inv?.buyPrice||0))*bi.qty;
+      if(!itemProfit[bi.name])itemProfit[bi.name]={profit:0,qty:0,rev:0};
+      itemProfit[bi.name].profit+=p;
+      itemProfit[bi.name].qty+=bi.qty;
+      itemProfit[bi.name].rev+=bi.total;
+    });
+  });
+  const topP=Object.entries(itemProfit).sort((a,b)=>b[1].profit-a[1].profit).slice(0,6);
+  const tp=document.getElementById('r-topProfit');
+  if(tp){
+    tp.innerHTML=topP.length?topP.map(([name,d],i)=>`
+      <div class="card2" style="padding:12px">
+        <div style="font-size:11px;color:var(--mu);margin-bottom:4px">${['🥇','🥈','🥉','4️⃣','5️⃣','6️⃣'][i]||''} ${name}</div>
+        <div style="font-size:16px;font-weight:700;color:var(--ok)">₹${f(Math.round(d.profit))}</div>
+        <div style="font-size:11px;color:var(--mu);margin-top:3px">Revenue: ₹${f(Math.round(d.rev))} | Sold: ${d.qty}</div>
+        <div class="pbar" style="margin-top:6px"><div class="pfill" style="width:${Math.min(100,Math.round(d.profit/d.rev*100))}%;background:var(--ok)"></div></div>
+      </div>`).join('')
+    :'<div style="color:var(--mu);font-size:13px;padding:12px">No sales data for this year</div>';
+  }
+
+  // Month table with profit
+  if(document.getElementById('rBody'))document.getElementById('rBody').innerHTML=md.map((m,i)=>m.bills>0?`
+    <tr>
+      <td><strong>${MN[i]} ${yr}</strong></td>
+      <td>${m.bills}</td>
+      <td><strong style="color:var(--accent)">₹${f(Math.round(m.rev))}</strong></td>
+      <td style="color:var(--mu)">₹${f(Math.round(m.cost))}</td>
+      <td><strong style="color:var(--ok)">₹${f(Math.round(m.profit))}</strong></td>
+      <td><span class="badge ${m.rev>0&&m.profit/m.rev>.2?'bg':'bw'}">${m.rev>0?Math.round(m.profit/m.rev*100):0}%</span></td>
+      <td style="color:var(--mu)">₹${f(Math.round(m.gst))}</td>
+    </tr>`:'').join('');
 }
 
 function dlReportPDF(){
@@ -1689,9 +1976,42 @@ function dlReportPDF(){
   doc.save(`Report_${yr}.pdf`);toast('Report PDF downloaded!');
 }
 
-// ═══════════════════════════════════════════
-// SETTINGS
-// ═══════════════════════════════════════════
+// ── QR Image Upload ───────────────────────────────────────────────────
+function uploadQR(event){
+  const file=event.target.files[0];
+  if(!file)return;
+  if(file.size>500000){toast('QR image too large! Use under 500KB','e');return;}
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const dataUrl=e.target.result;
+    localStorage.setItem('sm_qr_image', dataUrl);
+    showQRPreview(dataUrl);
+    toast('Payment QR uploaded! ✅ Will appear in PDF bill.');
+  };
+  reader.readAsDataURL(file);
+}
+
+function showQRPreview(dataUrl){
+  const prev=document.getElementById('qrPreview');
+  const wrap=document.getElementById('qrPreviewWrap');
+  const noImg=document.getElementById('qrNoImg');
+  if(prev&&wrap&&noImg){
+    prev.src=dataUrl;
+    wrap.style.display='flex';
+    noImg.style.display='none';
+  }
+}
+
+function removeQR(){
+  localStorage.removeItem('sm_qr_image');
+  const wrap=document.getElementById('qrPreviewWrap');
+  const noImg=document.getElementById('qrNoImg');
+  if(wrap)wrap.style.display='none';
+  if(noImg)noImg.style.display='block';
+  const inp=document.getElementById('s-qr');
+  if(inp)inp.value='';
+  toast('QR removed','i');
+}
 function loadSet(){loadSetUI();}
 function loadSetUI(){
   if(document.getElementById('s-n'))document.getElementById('s-n').value=settings.shopName||'';
@@ -1707,6 +2027,9 @@ function loadSetUI(){
   if(document.getElementById('s-bi'))document.getElementById('s-bi').value=settings.bankIFSC||'';
   if(document.getElementById('s-bu'))document.getElementById('s-bu').value=settings.bankUPI||'';
   if(document.getElementById('sb-name'))document.getElementById('sb-name').textContent=settings.shopName||'Electronics Pro';
+  // Show QR preview if already uploaded
+  const savedQR=localStorage.getItem('sm_qr_image');
+  if(savedQR) showQRPreview(savedQR);
 }
 async function saveSet(){
   settings={...settings,
@@ -1751,6 +2074,54 @@ function init(){
 }
 
 window.addEventListener('load',init);
+
+// Expose all onclick-used functions globally (fixes "not defined" errors)
+window.nav=nav;
+window.toggleSB=toggleSB;
+window.closeSB=closeSB;
+window.openMo=openMo;
+window.closeMo=closeMo;
+window.openScan=openScan;
+window.closeScan=closeScan;
+window.handleBC=handleBC;
+window.toggleTorch=toggleTorch;
+window.openAddItem=openAddItem;
+window.editItem=editItem;
+window.saveItem=saveItem;
+window.delItem=delItem;
+window.openStockMo=openStockMo;
+window.addStock=addStock;
+window.setPay=setPay;
+window.addBItem=addBItem;
+window.chQ=chQ;
+window.rmBI=rmBI;
+window.saveBill=saveBill;
+window.clearBill=clearBill;
+window.prevBill=prevBill;
+window.selectItem=selectItem;
+window.clearSelItem=clearSelItem;
+window.quickAdd=quickAdd;
+window.setCat=setCat;
+window.autoFillCust=autoFillCust;
+window.calcBill=calcBill;
+window.renderItemGrid=renderItemGrid;
+window.viewBillById=viewBillById;
+window.dlPDFById=dlPDFById;
+window.waBillById=waBillById;
+window.dlPDF=dlPDF;
+window.waBill=waBill;
+window.openAddCust=openAddCust;
+window.saveCust=saveCust;
+window.delCust=delCust;
+window.openPayMo=openPayMo;
+window.collectPay=collectPay;
+window.sendWA=sendWA;
+window.renderRep=renderRep;
+window.dlReportPDF=dlReportPDF;
+window.saveSet=saveSet;
+window.uploadQR=uploadQR;
+window.removeQR=removeQR;
+window.openReturnModal=openReturnModal;
 </script>
 </body>
 </html>
