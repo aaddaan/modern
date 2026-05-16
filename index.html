@@ -760,7 +760,7 @@ function startListeners(){
   const u4=COL.settings.doc('shop').onSnapshot(snap=>{
     if(snap.exists){
       settings={...settings,...snap.data()};
-      loadSetUI();
+      loadSetUI(); // refreshes QR preview too
     }
     setSyncUI('live');
   }, err=>{setSyncUI('error',err.message);});
@@ -1658,8 +1658,8 @@ function buildPDFDoc(bill){
     ];
     bank.forEach((b,i)=>doc.text(b, midX+4, secY+16+(i*5.5)));
 
-    // Real QR image from settings
-    const qrDataUrl=localStorage.getItem('sm_qr_image');
+    // Real QR image — synced from Firebase
+    const qrDataUrl=settings.paymentQR||'';
     if(qrDataUrl){
       const qrX=W-mg-30, qrY=secY+3, qrS=28;
       // White background box
@@ -1976,17 +1976,26 @@ function dlReportPDF(){
   doc.save(`Report_${yr}.pdf`);toast('Report PDF downloaded!');
 }
 
-// ── QR Image Upload ───────────────────────────────────────────────────
+// ── QR Image Upload — Firebase Synced ────────────────────────────────
 function uploadQR(event){
   const file=event.target.files[0];
   if(!file)return;
-  if(file.size>500000){toast('QR image too large! Use under 500KB','e');return;}
+  if(file.size>400000){toast('QR image too large! Use under 400KB — crop/compress karein','e');return;}
   const reader=new FileReader();
-  reader.onload=e=>{
+  reader.onload=async e=>{
     const dataUrl=e.target.result;
-    localStorage.setItem('sm_qr_image', dataUrl);
+    // Show preview immediately
     showQRPreview(dataUrl);
-    toast('Payment QR uploaded! ✅ Will appear in PDF bill.');
+    toast('Uploading QR to Firebase…','i');
+    try{
+      // Save to Firestore inside settings doc
+      await COL.settings.doc('shop').set({paymentQR: dataUrl},{merge:true});
+      // Also update local settings object
+      settings.paymentQR=dataUrl;
+      toast('✅ Payment QR saved! Synced on all devices 🔥');
+    }catch(err){
+      toast('Firebase error: '+err.message,'e');
+    }
   };
   reader.readAsDataURL(file);
 }
@@ -2002,15 +2011,20 @@ function showQRPreview(dataUrl){
   }
 }
 
-function removeQR(){
-  localStorage.removeItem('sm_qr_image');
-  const wrap=document.getElementById('qrPreviewWrap');
-  const noImg=document.getElementById('qrNoImg');
-  if(wrap)wrap.style.display='none';
-  if(noImg)noImg.style.display='block';
-  const inp=document.getElementById('s-qr');
-  if(inp)inp.value='';
-  toast('QR removed','i');
+async function removeQR(){
+  try{
+    await COL.settings.doc('shop').update({paymentQR: firebase.firestore.FieldValue.delete()});
+    settings.paymentQR='';
+    const wrap=document.getElementById('qrPreviewWrap');
+    const noImg=document.getElementById('qrNoImg');
+    if(wrap)wrap.style.display='none';
+    if(noImg)noImg.style.display='block';
+    const inp=document.getElementById('s-qr');
+    if(inp)inp.value='';
+    toast('QR removed from all devices','i');
+  }catch(err){
+    toast('Error: '+err.message,'e');
+  }
 }
 function loadSet(){loadSetUI();}
 function loadSetUI(){
@@ -2027,9 +2041,14 @@ function loadSetUI(){
   if(document.getElementById('s-bi'))document.getElementById('s-bi').value=settings.bankIFSC||'';
   if(document.getElementById('s-bu'))document.getElementById('s-bu').value=settings.bankUPI||'';
   if(document.getElementById('sb-name'))document.getElementById('sb-name').textContent=settings.shopName||'Electronics Pro';
-  // Show QR preview if already uploaded
-  const savedQR=localStorage.getItem('sm_qr_image');
-  if(savedQR) showQRPreview(savedQR);
+  // Show QR preview if already uploaded (from Firebase sync)
+  if(settings.paymentQR) showQRPreview(settings.paymentQR);
+  else {
+    const wrap=document.getElementById('qrPreviewWrap');
+    const noImg=document.getElementById('qrNoImg');
+    if(wrap)wrap.style.display='none';
+    if(noImg)noImg.style.display='block';
+  }
 }
 async function saveSet(){
   settings={...settings,
