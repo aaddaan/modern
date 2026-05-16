@@ -367,7 +367,11 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
             <div class="brand" style="font-size:16px;font-weight:700">TOTAL</div>
             <div class="brand" style="font-size:24px;font-weight:800;color:var(--accent)" id="b-tot">₹0</div>
           </div>
-          <div style="margin-top:9px;font-size:11.5px;color:var(--mu)">Bill: <span id="b-no" style="color:var(--accent);font-weight:600">#-</span> &nbsp;|&nbsp; <span id="b-dt2"></span></div>
+          <div style="margin-top:9px;font-size:11.5px;color:var(--mu)">Bill: <span id="b-no" style="color:var(--accent);font-weight:600">#-</span></div>
+          <div style="margin-top:8px">
+            <label>Bill Date <span style="color:var(--mu);font-weight:400">(change if billing for past date)</span></label>
+            <input type="date" id="b-billdate" style="padding:7px 12px;font-size:13px">
+          </div>
         </div>
         <div style="display:flex;gap:7px;flex-wrap:wrap">
           <button class="btn ba" style="flex:1" onclick="saveBill()">💾 Save Bill</button>
@@ -524,7 +528,29 @@ hr.dv{border:none;border-top:1px solid var(--bdr);margin:12px 0;}
     </div>
     <input type="hidden" id="ei-id">
     <div style="display:grid;gap:10px">
-      <div class="g2"><div><label>Item Name *</label><input id="ei-n" placeholder="e.g. Samsung Galaxy A55"></div><div><label>Category</label><select id="ei-cat"><option>Mobile</option><option>TV</option><option>Laptop</option><option>Fridge</option><option>AC</option><option>Washing Machine</option><option>Fan</option><option>LED Bulb</option><option>Wire & Cable</option><option>Accessories</option><option>Other</option></select></div></div>
+      <div class="g2"><div><label>Item Name *</label><input id="ei-n" placeholder="e.g. Samsung Galaxy A55"></div><div><label>Category</label><select id="ei-cat">
+        <option>Cooler</option>
+        <option>AC</option>
+        <option>Fridge</option>
+        <option>Washing Machine</option>
+        <option>TV</option>
+        <option>LED Bulb</option>
+        <option>Fan</option>
+        <option>Induction Cooktop</option>
+        <option>Mixer Grinder</option>
+        <option>Soundbar</option>
+        <option>Mobile</option>
+        <option>Laptop</option>
+        <option>Battery / Inverter</option>
+        <option>Stabilizer</option>
+        <option>CCTV</option>
+        <option>Water Purifier</option>
+        <option>Geyser</option>
+        <option>Iron</option>
+        <option>Wire & Cable</option>
+        <option>Accessories</option>
+        <option>Other</option>
+      </select></div></div>
       <div class="g2"><div><label>Brand</label><input id="ei-br" placeholder="Samsung, LG…"></div>
         <div><label>Barcode / SKU</label>
           <div style="display:flex;gap:5px"><input id="ei-bc" placeholder="Scan or type"><button class="btn bg2 bxs" onclick="openScan('assign')">📷</button></div>
@@ -1076,7 +1102,7 @@ function renderInv(){
   }).join('');
 }
 
-function openAddItem(){['ei-id','ei-n','ei-br','ei-bc','ei-st','ei-bp','ei-sp','ei-la','ei-hsn'].forEach(id=>document.getElementById(id).value='');document.getElementById('ei-cat').value='Mobile';document.getElementById('ei-gst').value='18';document.getElementById('mItemTitle').textContent='Add New Item';openMo('mItem');}
+function openAddItem(){['ei-id','ei-n','ei-br','ei-bc','ei-st','ei-bp','ei-sp','ei-la','ei-hsn'].forEach(id=>document.getElementById(id).value='');document.getElementById('ei-cat').value='Cooler';document.getElementById('ei-gst').value='18';document.getElementById('mItemTitle').textContent='Add New Item';openMo('mItem');}
 function editItem(id){
   const it=items.find(i=>i.id===id);if(!it)return;
   document.getElementById('ei-id').value=id;document.getElementById('ei-n').value=it.name||'';document.getElementById('ei-cat').value=it.category||'Mobile';document.getElementById('ei-br').value=it.brand||'';document.getElementById('ei-bc').value=it.barcode||'';document.getElementById('ei-st').value=it.stock||0;document.getElementById('ei-bp').value=it.buyPrice||'';document.getElementById('ei-sp').value=it.sellPrice||'';document.getElementById('ei-gst').value=it.gstPct!==undefined?it.gstPct:18;document.getElementById('ei-la').value=it.lowAlert||'';document.getElementById('ei-hsn').value=it.hsn||'';
@@ -1118,7 +1144,10 @@ let selItemId = null; // currently selected item in grid
 function initBill(){
   updateCustDL();
   document.getElementById('b-no').textContent='#'+billNo;
-  document.getElementById('b-dt2').textContent=new Date().toLocaleDateString('en-IN');
+  // Set today's date as default
+  const todayStr=new Date().toISOString().split('T')[0];
+  const bd=document.getElementById('b-billdate');
+  if(bd) bd.value=todayStr;
   renderCatTabs();
   renderItemGrid();
   renderQuickAdd();
@@ -1335,7 +1364,11 @@ async function saveBill(){
     }
   }
 
-  const bill={billNo,date:new Date().toISOString(),customerName:cName,customerPhone:cPhone,customerAddress:cAddr,customerGST:cGST,customerId:custId,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode,createdAt:new Date().toISOString()};
+  // Use selected bill date (allows backdating)
+  const billDateInput=document.getElementById('b-billdate')?.value;
+  const billDate=billDateInput ? new Date(billDateInput).toISOString() : new Date().toISOString();
+
+  const bill={billNo,date:billDate,customerName:cName,customerPhone:cPhone,customerAddress:cAddr,customerGST:cGST,customerId:custId,items:bItems.map(i=>({...i})),sub,gstT,gstR:gR,dv,dt,dAmt,total:tot,payType:payMode,createdAt:new Date().toISOString()};
   const newBillId=await fsAdd('bills',bill);
   bill.id=newBillId;
   await bumpBillNo();
@@ -1349,6 +1382,9 @@ async function saveBill(){
 function clearBill(){
   bItems=[];payMode='cash';selItemId=null;activeCat='All';
   ['b-name','b-ph','b-addr','b-cgst'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  // Reset date to today
+  const bd2=document.getElementById('b-billdate');
+  if(bd2)bd2.value=new Date().toISOString().split('T')[0];;
   const bd=document.getElementById('b-disc');if(bd)bd.value=0;
   const bdt=document.getElementById('b-dt');if(bdt)bdt.value='flat';
   const bg=document.getElementById('b-gst');if(bg)bg.value='18';
@@ -1862,17 +1898,8 @@ function sendWA(cid){const c=custs.find(x=>x.id===cid);if(!c)return;const msg=(s
 // REPORTS
 // ═══════════════════════════════════════════
 // ═══════════════════════════════════════════
-// REPORTS — WITH PROFIT
+// REPORTS — PROFIT = GST COLLECTED
 // ═══════════════════════════════════════════
-function calcBillProfit(bill){
-  // Sum up (sellPrice - buyPrice) * qty for each item in bill
-  return (bill.items||[]).reduce((sum,bi)=>{
-    const invItem=items.find(i=>i.id===bi.itemId);
-    const cost=(invItem?.buyPrice||0)*bi.qty;
-    return sum+(bi.total-cost);
-  },0);
-}
-
 function renderRep(){
   const yr=parseInt(document.getElementById('rY')?.value)||new Date().getFullYear();
   const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1880,16 +1907,11 @@ function renderRep(){
   const md=MN.map((_,m)=>{
     const mb=bills.filter(b=>{const d=new Date(b.date?.toDate?.()??b.date);return d.getMonth()===m&&d.getFullYear()===yr;});
     const rev=mb.reduce((s,b)=>s+b.total,0);
-    const cost=mb.reduce((s,b)=>{
-      return s+(b.items||[]).reduce((ss,bi)=>{
-        const inv=items.find(i=>i.id===bi.itemId);
-        return ss+(inv?.buyPrice||0)*bi.qty;
-      },0);
-    },0);
-    const profit=rev-cost;
+    // Profit = GST collected (as per user requirement)
+    const gst=mb.reduce((s,b)=>s+(b.gstT||0),0);
+    const profit=gst;
     return{
-      bills:mb.length, rev, cost, profit,
-      gst:mb.reduce((s,b)=>s+(b.gstT||0),0),
+      bills:mb.length, rev, profit, gst,
       cash:mb.filter(b=>b.payType==='cash').reduce((s,b)=>s+b.total,0),
       upi:mb.filter(b=>b.payType==='upi').reduce((s,b)=>s+b.total,0),
       udhar:mb.filter(b=>b.payType==='udhar').reduce((s,b)=>s+b.total,0)
@@ -1897,26 +1919,26 @@ function renderRep(){
   });
 
   const yRev=md.reduce((s,m)=>s+m.rev,0);
-  const yProfit=md.reduce((s,m)=>s+m.profit,0);
+  const yGst=md.reduce((s,m)=>s+m.gst,0);
+  const yProfit=yGst; // Profit = GST collected
   const yB=md.reduce((s,m)=>s+m.bills,0);
-  const yG=md.reduce((s,m)=>s+m.gst,0);
   const yMargin=yRev>0?Math.round(yProfit/yRev*100):0;
 
-  if(document.getElementById('r-yr'))document.getElementById('r-yr').textContent='₹'+f(yRev);
-  if(document.getElementById('r-yp'))document.getElementById('r-yp').textContent='₹'+f(yProfit);
-  if(document.getElementById('r-ypm'))document.getElementById('r-ypm').textContent=yMargin+'% margin';
+  if(document.getElementById('r-yr'))document.getElementById('r-yr').textContent='₹'+f(Math.round(yRev));
+  if(document.getElementById('r-yp'))document.getElementById('r-yp').textContent='₹'+f(Math.round(yProfit));
+  if(document.getElementById('r-ypm'))document.getElementById('r-ypm').textContent=yMargin+'% of revenue';
   if(document.getElementById('r-yb'))document.getElementById('r-yb').textContent=yB;
-  if(document.getElementById('r-yg'))document.getElementById('r-yg').textContent='₹'+f(yG);
+  if(document.getElementById('r-yg'))document.getElementById('r-yg').textContent='₹'+f(Math.round(yGst));
 
-  // Revenue vs Profit chart
+  // Revenue vs GST/Profit chart
   if(rChart)rChart.destroy();
   rChart=new Chart(document.getElementById('repChart').getContext('2d'),{
     type:'bar',
     data:{
       labels:MN,
       datasets:[
-        {label:'Revenue',data:md.map(d=>d.rev),backgroundColor:'rgba(0,212,170,.5)',borderColor:'rgba(0,212,170,1)',borderWidth:1.5,borderRadius:5},
-        {label:'Profit',data:md.map(d=>d.profit),backgroundColor:'rgba(16,185,129,.85)',borderColor:'rgba(16,185,129,1)',borderWidth:1.5,borderRadius:5}
+        {label:'Revenue',data:md.map(d=>Math.round(d.rev)),backgroundColor:'rgba(0,212,170,.4)',borderColor:'rgba(0,212,170,1)',borderWidth:1.5,borderRadius:5},
+        {label:'GST (Profit)',data:md.map(d=>Math.round(d.gst)),backgroundColor:'rgba(16,185,129,.85)',borderColor:'rgba(16,185,129,1)',borderWidth:1.5,borderRadius:5}
       ]
     },
     options:{responsive:true,plugins:{legend:{labels:{color:'#94a3b8'}}},scales:{x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#526070'}},y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#526070',callback:v=>'₹'+f(v)}}}}
@@ -1925,42 +1947,44 @@ function renderRep(){
   // Payment pie
   const tc2=md.reduce((s,m)=>s+m.cash,0),tu=md.reduce((s,m)=>s+m.upi,0),tdh=md.reduce((s,m)=>s+m.udhar,0);
   if(pChart)pChart.destroy();
-  pChart=new Chart(document.getElementById('pieChart').getContext('2d'),{type:'doughnut',data:{labels:['Cash','UPI','Udhar'],datasets:[{data:[tc2,tu,tdh],backgroundColor:['rgba(16,185,129,.8)','rgba(0,212,170,.8)','rgba(239,68,68,.8)'],borderColor:'transparent',hoverOffset:5}]},options:{responsive:true,cutout:'65%',plugins:{legend:{labels:{color:'#94a3b8'}}}}});
+  pChart=new Chart(document.getElementById('pieChart').getContext('2d'),{type:'doughnut',data:{labels:['Cash','UPI','Udhar'],datasets:[{data:[Math.round(tc2),Math.round(tu),Math.round(tdh)],backgroundColor:['rgba(16,185,129,.8)','rgba(0,212,170,.8)','rgba(239,68,68,.8)'],borderColor:'transparent',hoverOffset:5}]},options:{responsive:true,cutout:'65%',plugins:{legend:{labels:{color:'#94a3b8'}}}}});
 
-  // Top profit items
-  const itemProfit={};
+  // Top GST items = top profit items
+  const itemGst={};
   bills.filter(b=>{const d=new Date(b.date?.toDate?.()??b.date);return d.getFullYear()===yr;}).forEach(b=>{
+    const gR=b.gstR||0;
+    if(!gR)return;
     (b.items||[]).forEach(bi=>{
-      const inv=items.find(i=>i.id===bi.itemId);
-      const p=(bi.price-(inv?.buyPrice||0))*bi.qty;
-      if(!itemProfit[bi.name])itemProfit[bi.name]={profit:0,qty:0,rev:0};
-      itemProfit[bi.name].profit+=p;
-      itemProfit[bi.name].qty+=bi.qty;
-      itemProfit[bi.name].rev+=bi.total;
+      const base=gR>0?bi.price/(1+gR/100):bi.price;
+      const gAmt=(bi.price-base)*bi.qty;
+      if(!itemGst[bi.name])itemGst[bi.name]={gst:0,qty:0,rev:0};
+      itemGst[bi.name].gst+=gAmt;
+      itemGst[bi.name].qty+=bi.qty;
+      itemGst[bi.name].rev+=bi.total;
     });
   });
-  const topP=Object.entries(itemProfit).sort((a,b)=>b[1].profit-a[1].profit).slice(0,6);
+  const topP=Object.entries(itemGst).sort((a,b)=>b[1].gst-a[1].gst).slice(0,6);
   const tp=document.getElementById('r-topProfit');
   if(tp){
     tp.innerHTML=topP.length?topP.map(([name,d],i)=>`
       <div class="card2" style="padding:12px">
         <div style="font-size:11px;color:var(--mu);margin-bottom:4px">${['🥇','🥈','🥉','4️⃣','5️⃣','6️⃣'][i]||''} ${name}</div>
-        <div style="font-size:16px;font-weight:700;color:var(--ok)">₹${f(Math.round(d.profit))}</div>
-        <div style="font-size:11px;color:var(--mu);margin-top:3px">Revenue: ₹${f(Math.round(d.rev))} | Sold: ${d.qty}</div>
-        <div class="pbar" style="margin-top:6px"><div class="pfill" style="width:${Math.min(100,Math.round(d.profit/d.rev*100))}%;background:var(--ok)"></div></div>
+        <div style="font-size:16px;font-weight:700;color:var(--ok)">₹${f(Math.round(d.gst))}</div>
+        <div style="font-size:11px;color:var(--mu);margin-top:3px">GST collected | Sold: ${d.qty}</div>
+        <div class="pbar" style="margin-top:6px"><div class="pfill" style="width:${Math.min(100,Math.round(d.gst/d.rev*100))}%;background:var(--ok)"></div></div>
       </div>`).join('')
     :'<div style="color:var(--mu);font-size:13px;padding:12px">No sales data for this year</div>';
   }
 
-  // Month table with profit
+  // Month table
   if(document.getElementById('rBody'))document.getElementById('rBody').innerHTML=md.map((m,i)=>m.bills>0?`
     <tr>
       <td><strong>${MN[i]} ${yr}</strong></td>
       <td>${m.bills}</td>
       <td><strong style="color:var(--accent)">₹${f(Math.round(m.rev))}</strong></td>
-      <td style="color:var(--mu)">₹${f(Math.round(m.cost))}</td>
+      <td style="color:var(--mu)">₹${f(Math.round(m.gst))}</td>
       <td><strong style="color:var(--ok)">₹${f(Math.round(m.profit))}</strong></td>
-      <td><span class="badge ${m.rev>0&&m.profit/m.rev>.2?'bg':'bw'}">${m.rev>0?Math.round(m.profit/m.rev*100):0}%</span></td>
+      <td><span class="badge ${yMargin>10?'bg':'bw'}">${m.rev>0?Math.round(m.profit/m.rev*100):0}%</span></td>
       <td style="color:var(--mu)">₹${f(Math.round(m.gst))}</td>
     </tr>`:'').join('');
 }
